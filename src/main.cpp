@@ -17,7 +17,9 @@
 #define in1       25 
 #define in2       26 
 #define scan      32
-
+//----------------------------------------------------------------------------------------------
+//Deklaration der Variablen:
+//==========================
 
 int val = 0;                    //Eingelesene Istpos. vom Geber 
 int maxSpeed = 250;             //Maximale Geschwindigkeit 
