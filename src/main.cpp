@@ -5,11 +5,11 @@
 #include <Config.h>
 //###############################################
 //Slider hier definieren:
-#define SliderName "Slider1"                      //Eindeutiger Name für MQTT Connection
-#define OwnMQTTsetPos "slider1/remoteValue"      //Sollposition Topic = id/remoteValue
-#define OwnMQTTactPos "slider1/localValue"       //Istposition Topic = id/localValue
-#define HoldPosition 1                           //1 = Version: Letzte Sollposition halten
-#define WithoutNodeRed 1                         //1 ==> Wenn Sollwertvorgabe der remote Slider nicht via NodeRed
+#define SliderName "Slider1"                          //Eindeutiger Name für MQTT Connection
+#define OwnMQTTsetPos "VREUNDE/slider1/remoteValue"   //Sollposition Topic = VREUNDE/id/remoteValue
+#define OwnMQTTactPos "VREUNDE/slider1/localValue"    //Istposition Topic =  VREUNDE/id/localValue
+#define HoldPosition 1                                //1 = Version: Letzte Sollposition halten
+#define WithoutNodeRed 0                              //1 ==> Wenn Sollwertvorgabe der remote Slider nicht via NodeRed (Optional)
 //###############################################
 
 #define potPin    34 
@@ -37,6 +37,14 @@ boolean fStartNextPos = false;  //Flag: Start in Sollposition von MQTT
 boolean fReturn = false;        //Start Slider zurück aktiv 
 boolean fForward = false;       //Start Slider vor aktiv
 boolean fNewSpeed = false;      //Neue Geschwindigkeitsvorgabe
+//----------------------------------------------------------------------------------------------
+//Deklaration der Prototypen:
+//==========================
+void actposToMQTT(boolean);
+void toSetposFromMQTT();
+int provideSpeed();
+void SliderToPos(int, int);
+void controlRemoteSlider(int);
 //----------------------------------------------------------------------------------------------
 //MQTT client Objekt erstellen mittels überladenem Konstruktor aufruf:
 //===================================================================
@@ -251,13 +259,13 @@ void SliderToPos(int targetValue, int valocity){
    }
  }
 //----------------------------------------------------------
-//Optional: Eigenen Istwert an Remote Slider puplishen, wenn nicht via NodeRed
+//Eigenen Istwert für andere Slider via MQTT bereitstellen, nur wenn keine Verschaltung via NodeRed
 void controlRemoteSlider(int value){
      char msg_out[8];
-     sprintf(msg_out, "%d", value);
-     client.publish("slider2/remoteValue", msg_out, false); //Eigene Istposition bereitstellen für andere Slider
-     //client.publish("slider3/remoteValue", msg_out, false); //Eigene Istposition bereitstellen für andere Slider
-     //client.publish("slider4/remoteValue", msg_out, false); //Eigene Istposition bereitstellen für andere Slider
+     sprintf(msg_out, "%d", value);                         //actPos als String
+     client.publish("VREUNDE/slider2/remoteValue", msg_out, false);   //Eigene Istposition als Sollposition für andere(n) Slider bereitstellen
+     //client.publish("VREUNDE/slider3/remoteValue", msg_out, false); //Eigene Istposition als Sollposition für andere(n) Slider bereitstellen
+     //client.publish("VREUNDE/slider4/remoteValue", msg_out, false); //Eigene Istposition als Sollposition für andere(n) Slider bereitstellen
   }
 //----------------------------------------------------------
 //Optional: Eigene Positionsvorgabe ohne MQTT
