@@ -2,19 +2,15 @@
 #include <WiFiManager.h>
 #include <WiFi.h>
 #include <MQTT.h>
+#include <PID_v1.h>
 
-int lastSpeed = 0;              //Zuletzt vorgegebene Geschwindigkeit
-int speed = 0;                  //Aktuell vorgegebene Geschwindigkeit (Sollgeschwindigkeit)
-int setPosFromMQTT = 0;         //Sollwert via MQTT empfangen
-int setPos = 0;                 //Sollposition
-int actPos = 0;                 //Istposition des Sliders
-int actPosOld = 0;              //Letze eingelesene aktuelle Ist-Position
-int loopCount = 0;              //Loop Counter für Zyklusabhängige Programmbearbeitung
-boolean fSliderActive = false;  //Flag: Slider Positionierung aktiv
-boolean fStartNextPos = false;  //Flag: Start in Sollposition von MQTT
-boolean fReturn = false;        //Start Slider zurück aktiv 
-boolean fForward = false;       //Start Slider vor aktiv
-boolean fNewSpeed = false;      //Neue Geschwindigkeitsvorgabe
+unsigned long lastUpdateTime = 0;
+int currentPos = 0;
+int lastPos = 0;
+
+double Setpoint, Input, Output;
+double Kp=.11, Ki=.001, Kd=.003;
+PID myPID(&Input, &Output, &Setpoint, Kp, Ki, Kd, DIRECT);
 
 WiFiClient wifi_client;
 MQTTClient mqtt_client; 
@@ -61,13 +57,12 @@ void connectMQTT() {
 
 void messageReceived(String &topic, String &payload) {
   Serial.println("Incoming: " + topic + " - " + payload);
-  String s = String(payload);
-  setPosFromMQTT = s.toInt();
-  fStartNextPos = true; 
+  Setpoint = payload.toInt();
 }
 
 void setup() {
   pinMode(POT_PIN, INPUT);
+  pinMode(PWM_PIN, OUTPUT);
   pinMode(IN1_PIN, OUTPUT);
   pinMode(IN2_PIN, OUTPUT);
   Serial.begin(115200);
@@ -76,98 +71,42 @@ void setup() {
   connectMQTT();
 
   mqtt_client.onMessage(messageReceived);
+
+  myPID.SetMode(AUTOMATIC);
+  myPID.SetOutputLimits(-MAX_SPEED, MAX_SPEED);
 }
 
-
-void actposToMQTT(boolean fSliderActive){
-  loopCount +=1;
-  if(loopCount > 1){
-    loopCount = 0;
-    actPos = analogRead(POT_PIN);
-    if(abs(actPos - actPosOld) > PUBLISH_THRESHOLD){
-      actPosOld = actPos;
-      Serial.println(actPos);
-      mqtt_client.publish(MQTT_ACT_POS, String(actPos));
-    }
+void updateMotor() {
+  Serial.println(Output);
+  if (Output > 50) {
+    digitalWrite(IN1_PIN, HIGH);
+    digitalWrite(IN2_PIN, LOW);
+    analogWrite(PWM_PIN, int(Output));
+  } else if (Output < -50)
+  {
+    digitalWrite(IN1_PIN, LOW);
+    digitalWrite(IN2_PIN, HIGH);
+    analogWrite(PWM_PIN, abs(int(Output)));
+  } else
+  {
+    analogWrite(PWM_PIN, 0);
   }
-}
-
-int provideSpeed(){
-  int varSpeed = 0;
-  if(abs(actPos - setPos) > 3000){
-     varSpeed = MAX_SPEED - 20;
-  }
-  else if(abs(actPos - setPos) > 2000){
-    varSpeed = MAX_SPEED - 100;
-  }
-  else if(abs(actPos - setPos) > 1000){
-    varSpeed = MAX_SPEED - 130;
-  }
-  else{
-    varSpeed = MAX_SPEED - 155;
-  }
-
-  if(varSpeed != lastSpeed){
-    lastSpeed = varSpeed;
-    fNewSpeed = true;
-  }
-  return varSpeed;
-}
-
-void SliderToPos(int targetValue, int valocity){
-   if(abs(actPos - targetValue) > MOVE_THRESHOLD){
-       fSliderActive = true;
-        if(actPos > targetValue){
-             if(!fReturn || fNewSpeed){
-                fReturn = true;
-                fForward = false;
-                fNewSpeed = false;
-                analogWrite(IN1_PIN, 0);
-                analogWrite(IN2_PIN, valocity);
-              }    
-       }else{
-              if(!fForward || fNewSpeed){
-                 fForward = true;
-                 fReturn = false;
-                 fNewSpeed = false;
-                 analogWrite(IN1_PIN, valocity);
-                 analogWrite(IN2_PIN, 0); 
-              }    
-       }
-   }else{
-       fSliderActive = false;
-       fForward = false;
-       fReturn = false;
-       fNewSpeed = false;
-       analogWrite(IN1_PIN, 0);
-       analogWrite(IN2_PIN, 0);  
-   }
-}
-
-void toSetposFromMQTT(){
-   if(fStartNextPos){
-         if(setPosFromMQTT > 4095){
-            setPosFromMQTT = 4095;
-          }
-          else if(setPosFromMQTT < 0){
-            setPosFromMQTT = 0;
-          }
-          setPos = setPosFromMQTT;
-          fSliderActive = true;
-          fStartNextPos = false;
-    }
-    else if(!fSliderActive && (abs(actPos - setPos) > 100)){
-          fSliderActive = true;
-    }
-   if(fSliderActive == true){
-      speed = provideSpeed();
-      SliderToPos(setPos, speed * 10);
-   }
 }
 
 void loop() {
   mqtt_client.loop();
 
-  actposToMQTT(!fSliderActive || fSliderActive);
-  toSetposFromMQTT();
+  Input = analogRead(POT_PIN);
+  myPID.Compute();
+  updateMotor();
+
+  unsigned long now = millis();
+  if (now - lastUpdateTime >= RATE_LIMIT) {
+    lastUpdateTime = now;
+    if (abs(Input - lastPos) > THRESHOLD) {
+      mqtt_client.publish(MQTT_ACT_POS, String(Input));
+      lastPos = Input;
+    }
+  }
+  delay(100);
 }
