@@ -2,8 +2,8 @@
 
 ## Prerequisites
 
-- ESP32
-- Motor fader and motor driver (L298N)
+- ESP32 or Seeed Xiao32C3
+- Motor fader and motor driver (L298N, TB6612FNG)
 - Switching adapter (12 V) 
 
 ## Getting started
