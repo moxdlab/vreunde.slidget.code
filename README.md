@@ -2,8 +2,8 @@
 
 ## Prerequisites
 
-- ESP32
-- Motor fader and motor driver (L298N)
+- ESP32 or Seeed Xiao32C3
+- Motor fader and motor driver (L298N, TB6612FNG)
 - Switching adapter (12 V) 
 
 ## Getting started
@@ -22,3 +22,15 @@
 
 5. Flash the firmware to the ESP32.
 `cmd/ctrl+shift+p > PlatformIO: Upload and Monitor`
+
+## Iterations
+
+# Gen 1.
+
+![signal-2024-11-28-153817_003](https://github.com/user-attachments/assets/6c6deb66-7130-4ed9-be73-782f0532ae6e)
+![signal-2024-11-28-153817_004](https://github.com/user-attachments/assets/c06a192e-8d39-42da-8e3f-d66d5ae2462b)
+![signal-2024-11-28-153817_002](https://github.com/user-attachments/assets/017cd1a6-912d-442d-b386-890b73a243ec)
+
+# Gen 2.
+
+![signal-2024-11-28-153817](https://github.com/user-attachments/assets/5c5b4a19-9912-4e4a-9901-e088325a7bb9)
