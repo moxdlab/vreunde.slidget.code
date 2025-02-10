@@ -16,19 +16,26 @@ WiFiClient wifi_client;
 MQTTClient mqtt_client; 
 WiFiManager wifi_manager;
 
+const char* MQTT_SET_POS = "VREUNDE/slidget/remoteValue";
+const char* MQTT_ACT_POS = "VREUNDE/slidget/localValue";
+
+String deviceUUID = "Slidget-" + ESP.getEfuseMac();
+const char* DEVICE_NAME = deviceUUID.c_str();
+
 WiFiManagerParameter custom_device_name("device_name", "device name", DEVICE_NAME, 40);
 WiFiManagerParameter custom_mqtt_server("mqtt_server", "mqtt server", MQTT_SERVER, 40);
 WiFiManagerParameter custom_mqtt_topic_incoming("mqtt_topic_incoming", "mqtt topic incoming", MQTT_SET_POS, 40);
 WiFiManagerParameter custom_mqtt_topic_outgoing("mqtt_topic_outgoing", "mqtt topic outgoing", MQTT_ACT_POS, 40);
 
 void connectWiFi() {
+  String deviceUUID = "ESP-" + ESP.getEfuseMac();
   wifi_manager.addParameter(&custom_device_name);
   wifi_manager.addParameter(&custom_mqtt_server);
   wifi_manager.addParameter(&custom_mqtt_topic_incoming);
   wifi_manager.addParameter(&custom_mqtt_topic_outgoing);
   wifi_manager.setConfigPortalTimeout(180);
 
-  if (!wifi_manager.autoConnect(DEVICE_NAME)) {
+  if (!wifi_manager.autoConnect(custom_device_name.getValue())) {
     Serial.println("failed to connect and hit timeout");
     delay(3000);
     ESP.restart();
@@ -47,11 +54,11 @@ void connectMQTT() {
   mqtt_client.begin(custom_mqtt_server.getValue(), wifi_client);
 
   Serial.print("Connecting to MQTT...");
-  while (!mqtt_client.connect(DEVICE_NAME)) {
+  while (!mqtt_client.connect(custom_device_name.getValue())) {
     Serial.print(".");
     delay(1000);
   }
-  mqtt_client.subscribe(MQTT_SET_POS, 2);
+  mqtt_client.subscribe(custom_mqtt_topic_incoming.getValue(), 2);
   Serial.println("\nMQTT connected!");
 }
 
@@ -104,9 +111,8 @@ void loop() {
   if (now - lastUpdateTime >= RATE_LIMIT) {
     lastUpdateTime = now;
     if (abs(Input - lastPos) > THRESHOLD) {
-      mqtt_client.publish(MQTT_ACT_POS, String(Input));
+      mqtt_client.publish(custom_mqtt_topic_outgoing.getValue(), String(Input));
       lastPos = Input;
     }
   }
-  delay(100);
 }
