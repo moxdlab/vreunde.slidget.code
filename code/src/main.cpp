@@ -16,23 +16,26 @@ WiFiClient wifi_client;
 MQTTClient mqtt_client; 
 WiFiManager wifi_manager;
 
-const char* MQTT_SET_POS = "VREUNDE/slidget/remoteValue";
-const char* MQTT_ACT_POS = "VREUNDE/slidget/localValue";
 
-String deviceUUID = "Slidget-" + ESP.getEfuseMac();
-const char* DEVICE_NAME = deviceUUID.c_str();
+String deviceName = "Slidget-" + ESP.getEfuseMac();
+const char* DEVICE_NAME = deviceName.c_str();
+
+String deviceName = "VREUNDE/slidget/" + deviceName;
+const char* LOCAL_MQTT_TOPIC = deviceName.c_str();
+
+const char* REMOTE_MQTT_TOPIC = "VREUNDE/slidget/remoteValue";
 
 WiFiManagerParameter custom_device_name("device_name", "device name", DEVICE_NAME, 40);
 WiFiManagerParameter custom_mqtt_server("mqtt_server", "mqtt server", MQTT_SERVER, 40);
-WiFiManagerParameter custom_mqtt_topic_incoming("mqtt_topic_incoming", "mqtt topic incoming", MQTT_SET_POS, 40);
-WiFiManagerParameter custom_mqtt_topic_outgoing("mqtt_topic_outgoing", "mqtt topic outgoing", MQTT_ACT_POS, 40);
+WiFiManagerParameter custom_remote_mqtt_topic("incoming_mqtt_topic", "incoming mqtt topic", REMOTE_MQTT_TOPIC, 40);
+WiFiManagerParameter custom_local_mqtt_topic("local_mqtt_topic", "local mqtt topic", LOCAL_MQTT_TOPIC, 40);
 
 void connectWiFi() {
   String deviceUUID = "ESP-" + ESP.getEfuseMac();
   wifi_manager.addParameter(&custom_device_name);
   wifi_manager.addParameter(&custom_mqtt_server);
-  wifi_manager.addParameter(&custom_mqtt_topic_incoming);
-  wifi_manager.addParameter(&custom_mqtt_topic_outgoing);
+  wifi_manager.addParameter(&custom_remote_mqtt_topic);
+  wifi_manager.addParameter(&custom_local_mqtt_topic);
   wifi_manager.setConfigPortalTimeout(180);
 
   if (!wifi_manager.autoConnect(custom_device_name.getValue())) {
@@ -58,7 +61,7 @@ void connectMQTT() {
     Serial.print(".");
     delay(1000);
   }
-  mqtt_client.subscribe(custom_mqtt_topic_incoming.getValue(), 2);
+  mqtt_client.subscribe(custom_remote_mqtt_topic.getValue(), 2);
   Serial.println("\nMQTT connected!");
 }
 
@@ -111,7 +114,7 @@ void loop() {
   if (now - lastUpdateTime >= RATE_LIMIT) {
     lastUpdateTime = now;
     if (abs(Input - lastPos) > THRESHOLD) {
-      mqtt_client.publish(custom_mqtt_topic_outgoing.getValue(), String(Input));
+      mqtt_client.publish(custom_local_mqtt_topic.getValue(), String(Input));
       lastPos = Input;
     }
   }
