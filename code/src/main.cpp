@@ -105,7 +105,7 @@ int readFilteredPot() {
   long sum = 0;
   for (int i = 0; i < numSamples; i++) {
     sum += analogRead(POT_PIN);
-    delayMicroseconds(500);
+    delayMicroseconds(200);
   }
   return sum / numSamples;
 }
