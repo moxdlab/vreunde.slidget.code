@@ -10,7 +10,7 @@ int currentPos = 0;
 int lastPos = 0;
 
 double Setpoint, Input, Output;
-double Kp = .2, Ki = .0, Kd = .0;
+double Kp = .1, Ki = 0.0, Kd = 0.0;
 PID myPID(&Input, &Output, &Setpoint, Kp, Ki, Kd, DIRECT);
 
 WiFiClient wifi_client;
@@ -88,9 +88,26 @@ void connectMQTT(const char *mqttServer, String remoteMqttTopic) {
   Serial.println(remoteMqttTopic);
 }
 
+void ensureMQTTConnected() {
+  if (!mqtt_client.connected()) {
+    Serial.println("MQTT-Verbindung verloren, versuche erneut...");
+    connectMQTT(preferences.getString("mqtt_server").c_str(), preferences.getString("remoteMqttTopic"));
+  }
+}
+
 void messageReceived(String &topic, String &payload) {
   Serial.println("\nIncoming: " + topic + " - " + payload);
   Setpoint = payload.toInt();
+}
+
+int readFilteredPot() {
+  const int numSamples = 5;
+  long sum = 0;
+  for (int i = 0; i < numSamples; i++) {
+    sum += analogRead(POT_PIN);
+    delayMicroseconds(500);
+  }
+  return sum / numSamples;
 }
 
 void setup() {
@@ -99,6 +116,7 @@ void setup() {
   pinMode(IN1_PIN, OUTPUT);
   pinMode(IN2_PIN, OUTPUT);
   Serial.begin(115200);
+  Serial.println(">clear");
 
   preferences.begin("wifi_config", false);
 
@@ -121,24 +139,32 @@ void setup() {
 }
 
 void updateMotor() {
-  if (Output > 0) {
-    digitalWrite(IN1_PIN, HIGH);
-    digitalWrite(IN2_PIN, LOW);
-    analogWrite(PWM_PIN, int(Output));
-  } else if (Output < 0) {
+  if (abs(Output) < 50) {
     digitalWrite(IN1_PIN, LOW);
-    digitalWrite(IN2_PIN, HIGH);
-    analogWrite(PWM_PIN, abs(int(Output)));
-  } else {
+    digitalWrite(IN2_PIN, LOW);
     analogWrite(PWM_PIN, 0);
+    return;
   }
+
+  digitalWrite(IN1_PIN, Output > 0);
+  digitalWrite(IN2_PIN, Output < 0);
+  analogWrite(PWM_PIN, min(abs(int(Output)), 255));
 }
 
 void loop() {
   mqtt_client.loop();
-  Input = analogRead(POT_PIN);
+  ensureMQTTConnected();
+
+  Input = readFilteredPot();
   myPID.Compute();
   updateMotor();
+
+  Serial.print(">Input:");
+  Serial.println(Input);
+
+  Serial.print(">Output:");
+  Serial.println(Output);
+
 
   unsigned long now = millis();
   if (now - lastUpdateTime >= RATE_LIMIT) {

@@ -10,6 +10,7 @@
             "includePath": [
                 "/Users/yodale/Vscode Repos/vreunde.slider/code/include",
                 "/Users/yodale/Vscode Repos/vreunde.slider/code/src",
+                "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/Preferences/src",
                 "/Users/yodale/Vscode Repos/vreunde.slider/code/.pio/libdeps/esp32dev/PID",
                 "/Users/yodale/Vscode Repos/vreunde.slider/code/.pio/libdeps/esp32dev/MQTT/src",
                 "/Users/yodale/Vscode Repos/vreunde.slider/code/.pio/libdeps/esp32dev/WiFiManager",
@@ -230,7 +231,6 @@
                 "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/Insights/src",
                 "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/LittleFS/src",
                 "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/NetBIOS/src",
-                "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/Preferences/src",
                 "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/RainMaker/src",
                 "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/SD/src",
                 "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/SD_MMC/src",
@@ -249,6 +249,7 @@
                 "path": [
                     "/Users/yodale/Vscode Repos/vreunde.slider/code/include",
                     "/Users/yodale/Vscode Repos/vreunde.slider/code/src",
+                    "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/Preferences/src",
                     "/Users/yodale/Vscode Repos/vreunde.slider/code/.pio/libdeps/esp32dev/PID",
                     "/Users/yodale/Vscode Repos/vreunde.slider/code/.pio/libdeps/esp32dev/MQTT/src",
                     "/Users/yodale/Vscode Repos/vreunde.slider/code/.pio/libdeps/esp32dev/WiFiManager",
@@ -469,7 +470,6 @@
                     "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/Insights/src",
                     "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/LittleFS/src",
                     "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/NetBIOS/src",
-                    "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/Preferences/src",
                     "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/RainMaker/src",
                     "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/SD/src",
                     "/Users/yodale/.platformio/packages/framework-arduinoespressif32/libraries/SD_MMC/src",
