@@ -26,7 +26,7 @@ void saveConfigCallback() {
 }
 
 void generateDeviceId() {
-  deviceId = String((uint32_t)ESP.getEfuseMac(), HEX);
+  deviceId = String((uint64_t)ESP.getEfuseMac(), HEX);
 }
 
 void generateDeviceName() {
