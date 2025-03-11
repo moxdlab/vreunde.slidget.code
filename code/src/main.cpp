@@ -94,8 +94,9 @@ void connectMQTT(const char *mqttServer, String remoteMqttTopic) {
 
 void performReset()
 {
-    wifi_manager.erase();
-    ESP.restart();
+  Serial.print("resetting");
+  wifi_manager.erase();
+  ESP.restart();
 }
 
 void IRAM_ATTR handleResetInterrupt()
@@ -142,8 +143,8 @@ void setup() {
   pinMode(PWM_PIN, OUTPUT);
   pinMode(IN1_PIN, OUTPUT);
   pinMode(IN2_PIN, OUTPUT);
-  //pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
-  //attachInterrupt(digitalPinToInterrupt(BOOT_BUTTON_PIN), handleResetInterrupt, CHANGE);
+  pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(BOOT_BUTTON_PIN), handleResetInterrupt, CHANGE);
 
   Serial.println(">clear");
 
@@ -188,11 +189,11 @@ void loop() {
   myPID.Compute();
   updateMotor();
 
-  Serial.print(">Input:");
-  Serial.println(Input);
+  //Serial.print(">Input:");
+  //Serial.println(Input);
 
-  Serial.print(">Output:");
-  Serial.println(Output);
+  //Serial.print(">Output:");
+  //Serial.println(Output);
 
 
   unsigned long now = millis();

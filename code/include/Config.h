@@ -7,7 +7,7 @@ const int PWM_PIN = 2;
 const int IN1_PIN = 21;
 const int IN2_PIN = 7;
 
-const int RESET_TIME = 5000;
+const int RESET_TIME = 3000;
 const int THRESHOLD = 200;
 const int MAX_SPEED = 255;
 const int MAX_POT_VALUE = 4095;
