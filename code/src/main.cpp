@@ -5,6 +5,8 @@
 #include <PID_v1.h>
 #include <Preferences.h>
 
+volatile unsigned long buttonPressStartTime = 0;
+
 unsigned long lastUpdateTime = 0;
 int currentPos = 0;
 int lastPos = 0;
@@ -26,7 +28,8 @@ void saveConfigCallback() {
 }
 
 void generateDeviceId() {
-  String deviceId = WiFi.macAddress();
+  deviceId = WiFi.macAddress();
+  deviceId.replace(":", "");
 }
 
 void generateDeviceName() {
@@ -88,6 +91,28 @@ void connectMQTT(const char *mqttServer, String remoteMqttTopic) {
   Serial.println(remoteMqttTopic);
 }
 
+
+void performReset()
+{
+    wifi_manager.erase();
+    ESP.restart();
+}
+
+void IRAM_ATTR handleResetInterrupt()
+{
+    if (digitalRead(BOOT_BUTTON_PIN) == LOW)
+    {
+        buttonPressStartTime = millis();
+    }
+    else
+    {
+        if (millis() - buttonPressStartTime >= RESET_TIME)
+        {
+            performReset();
+        }
+    }
+}
+
 void ensureMQTTConnected() {
   if (!mqtt_client.connected()) {
     Serial.println("MQTT-Verbindung verloren, versuche erneut...");
@@ -111,11 +136,15 @@ int readFilteredPot() {
 }
 
 void setup() {
+  Serial.begin(115200);
+  
   pinMode(POT_PIN, INPUT);
   pinMode(PWM_PIN, OUTPUT);
   pinMode(IN1_PIN, OUTPUT);
   pinMode(IN2_PIN, OUTPUT);
-  Serial.begin(115200);
+  //pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
+  //attachInterrupt(digitalPinToInterrupt(BOOT_BUTTON_PIN), handleResetInterrupt, CHANGE);
+
   Serial.println(">clear");
 
   preferences.begin("wifi_config", false);
