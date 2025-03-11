@@ -1,0 +1,2 @@
+# erase_flash
+pio pkg exec -p "tool-esptoolpy" -- esptool.py --port /dev/tty.usbmodem101 erase_flash
