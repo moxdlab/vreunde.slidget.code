@@ -10,7 +10,7 @@ int currentPos = 0;
 int lastPos = 0;
 
 double Setpoint, Input, Output;
-double Kp = .1, Ki = 0.0, Kd = 0.0;
+double Kp = .2, Ki = 0.0, Kd = 0.0;
 PID myPID(&Input, &Output, &Setpoint, Kp, Ki, Kd, DIRECT);
 
 WiFiClient wifi_client;
@@ -26,7 +26,7 @@ void saveConfigCallback() {
 }
 
 void generateDeviceId() {
-  deviceId = String((uint64_t)ESP.getEfuseMac(), HEX);
+  String deviceId = WiFi.macAddress();
 }
 
 void generateDeviceName() {
@@ -101,7 +101,7 @@ void messageReceived(String &topic, String &payload) {
 }
 
 int readFilteredPot() {
-  const int numSamples = 5;
+  const int numSamples = 1;
   long sum = 0;
   for (int i = 0; i < numSamples; i++) {
     sum += analogRead(POT_PIN);
