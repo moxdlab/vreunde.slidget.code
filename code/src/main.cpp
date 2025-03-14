@@ -13,8 +13,6 @@ PID myPID(&Input, &Output, &Setpoint, Kp, Ki, Kd, DIRECT);
 
 Preferences preferences;
 
-MQTTClient& mqtt_client;
-
 int readFilteredPot() {
   const int numSamples = 1;
   long sum = 0;
@@ -54,14 +52,13 @@ void setup() {
     preferences.putString("remoteMqttTopic", newRemoteMqttTopic);
   }
 
-  setupWiFiManager();
-  addCaptivePortalParameter(custom_mqtt_server);
-  addCaptivePortalParameter(custom_remote_mqtt_topic);
+  addWiFiManagerParameter(custom_mqtt_server);
+  addWiFiManagerParameter(custom_remote_mqtt_topic);
+  setupWiFiManager("Slidget");
 
-  setupMqtt();
+  setupMqtt(custom_mqtt_server.getValue());
   subscribeToTopic(custom_remote_mqtt_topic.getValue());
-  mqtt_client = getMqttClient();
-  mqtt_client.onMessage(messageReceived);
+  mqttOnMessage(messageReceived);
  
   myPID.SetMode(AUTOMATIC);
   myPID.SetOutputLimits(-MAX_SPEED, MAX_SPEED);
@@ -81,7 +78,7 @@ void updateMotor() {
 }
 
 void loop() {
-  mqtt_client.loop();
+  mqttLoop();
   ensureMqttConnected();
 
   Input = readFilteredPot();
@@ -99,7 +96,7 @@ void loop() {
   if (now - lastUpdateTime >= RATE_LIMIT) {
     lastUpdateTime = now;
     if (abs(Input - lastPos) > THRESHOLD) {
-      mqtt_client.publish(getVreundeTopicForDevice().c_str(), String(Input));
+      publishToTopic(String(Input));
       lastPos = Input;
     }
   }

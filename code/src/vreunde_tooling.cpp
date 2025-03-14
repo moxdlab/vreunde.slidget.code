@@ -4,6 +4,8 @@ WiFiClient wifi_client;
 WiFiManager wifi_manager;
 MQTTClient mqtt_client;
 
+String deviceType;
+
 
 String getDeviceId() {
     String deviceId = WiFi.macAddress();
@@ -12,11 +14,7 @@ String getDeviceId() {
 }
 
 String getDeviceName() {
-    #if defined DEVICE_TYP
-    return DEVICE_TYP + "-" + getDeviceId();
-    #else
-    Serial.println("\nDEVICE_TYP not defined!");
-    #endif
+    return deviceType + "-" + getDeviceId();
 }
 
 String getVreundeTopicForDevice() {
@@ -27,10 +25,12 @@ void saveConfigCallback() {
     Serial.println("\nStored successful");
 }
 
-void setupWiFiManager() {
+void setupWiFiManager(String deviceTypeName) {
+    deviceType = deviceTypeName;    
+
     wifi_manager.setSaveConfigCallback(saveConfigCallback);
     wifi_manager.setConfigPortalTimeout(180);
-  
+
     if (!wifi_manager.autoConnect(getDeviceName().c_str())) {
       Serial.println("Failed to connect and hit timeout");
       delay(3000);
@@ -45,25 +45,12 @@ void setupWiFiManager() {
     Serial.println("\nWiFi connected!");
 }
 
-WiFiManager& getWiFiManager() {
-    return wifi_manager;
-}
-
-void addCaptivePortalParameter(WiFiManagerParameter parameter) {
+void addWiFiManagerParameter(WiFiManagerParameter &parameter) {
     wifi_manager.addParameter(&parameter);
 }
 
-String getMqttServerAddress() {
-    #if defined MQTT_SERVER_ADDRESS
-    return MQTT_SERVER_ADDRESS
-    #else
-    Serial.println("\nMQTT_SERVER not defined!");
-    #endif
-    
-}
-
-void setupMqtt() {
-    mqtt_client.begin(getMqttServerAddress().c_str(), wifi_client);
+void setupMqtt(String mqttServerAddress) {
+    mqtt_client.begin(mqttServerAddress.c_str(), wifi_client);
     Serial.println("\nConnecting to MQTT");
   
     int attempts = 0;
@@ -83,19 +70,27 @@ void setupMqtt() {
     Serial.println("\nMQTT connected!");
 }
 
-MQTTClient& getMqttClient() {
-    return mqtt_client;
-}
-
 void ensureMqttConnected() {
     if (!mqtt_client.connected()) {
       Serial.println("MQTT connection lost, trying to connect again");
-      setupMqtt();
+      ESP.restart();
     }
+}
+
+void mqttOnMessage(MQTTClientCallbackSimpleFunction messageReceived) {
+    mqtt_client.onMessage(messageReceived);
 }
 
 void subscribeToTopic(String topic) {
     mqtt_client.subscribe(topic.c_str(), 2);
     Serial.println("\nListening on Topic: ");
     Serial.print(topic);
+}
+
+void publishToTopic(String message) {
+    mqtt_client.publish(getVreundeTopicForDevice().c_str(), message);
+}
+
+void mqttLoop() {
+    mqtt_client.loop();
 }
