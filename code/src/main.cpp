@@ -8,20 +8,10 @@ int currentPos = 0;
 int lastPos = 0;
 
 double Setpoint, Input, Output;
-double Kp = .1, Ki = 0, Kd = 0;
+double Kp = .09, Ki = 0, Kd = 0;
 PID myPID(&Input, &Output, &Setpoint, Kp, Ki, Kd, DIRECT);
 
 Preferences preferences;
-
-int readFilteredPot() {
-  const int numSamples = 1;
-  long sum = 0;
-  for (int i = 0; i < numSamples; i++) {
-    sum += analogRead(POT_PIN);
-    delayMicroseconds(200);
-  }
-  return sum / numSamples;
-}
 
 void messageReceived(String &topic, String &payload) {
   Serial.println("\nIncoming: " + topic + " - " + payload);
@@ -84,7 +74,7 @@ void loop() {
   mqttLoop();
   ensureMqttConnected();
 
-  Input = readFilteredPot();
+  Input = analogRead(POT_PIN);
   myPID.Compute();
   updateMotor();
 
