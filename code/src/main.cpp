@@ -46,15 +46,15 @@ void setup() {
   WiFiManagerParameter custom_mqtt_server("mqtt_server", "MQTT Server", savedMqttServer.c_str(), 40);
   WiFiManagerParameter custom_remote_mqtt_topic("incoming_mqtt_topic", "Incoming MQTT Topic", savedRemoteMqttTopic.c_str(), 40);
 
+  addWiFiManagerParameter(custom_mqtt_server);
+  addWiFiManagerParameter(custom_remote_mqtt_topic);
+  setupWiFiManager("Slidget");
+
   String newRemoteMqttTopic = String(custom_remote_mqtt_topic.getValue());
   if (newRemoteMqttTopic != "" && newRemoteMqttTopic != preferences.getString("remoteMqttTopic")) {
     Serial.println("New Remote MQTT Topic saved: " + newRemoteMqttTopic);
     preferences.putString("remoteMqttTopic", newRemoteMqttTopic);
   }
-
-  addWiFiManagerParameter(custom_mqtt_server);
-  addWiFiManagerParameter(custom_remote_mqtt_topic);
-  setupWiFiManager("Slidget");
 
   setupMqtt(custom_mqtt_server.getValue());
   subscribeToTopic(custom_remote_mqtt_topic.getValue());
@@ -62,6 +62,9 @@ void setup() {
  
   myPID.SetMode(AUTOMATIC);
   myPID.SetOutputLimits(-MAX_SPEED, MAX_SPEED);
+
+  Serial.println("\nListening on Topic: ");
+  Serial.print(preferences.getString("remoteMqttTopic"));
 }
 
 void updateMotor() {
