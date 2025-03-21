@@ -52,9 +52,6 @@ void setup() {
  
   myPID.SetMode(AUTOMATIC);
   myPID.SetOutputLimits(-MAX_SPEED, MAX_SPEED);
-
-  Serial.println("\nListening on Topic: ");
-  Serial.print(preferences.getString("remoteMqttTopic"));
 }
 
 void updateMotor() {
