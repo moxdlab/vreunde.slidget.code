@@ -8,7 +8,7 @@ int currentPos = 0;
 int lastPos = 0;
 
 double Setpoint, Input, Output;
-double Kp = .2, Ki = 0.0, Kd = 0.0;
+double Kp = .08, Ki = 0, Kd = 0;
 PID myPID(&Input, &Output, &Setpoint, Kp, Ki, Kd, DIRECT);
 
 Preferences preferences;
@@ -68,7 +68,7 @@ void setup() {
 }
 
 void updateMotor() {
-  if (abs(Output) < 50) {
+  if (abs(Output) < 20) {
     digitalWrite(IN1_PIN, LOW);
     digitalWrite(IN2_PIN, LOW);
     analogWrite(PWM_PIN, 0);
