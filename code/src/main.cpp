@@ -41,7 +41,7 @@ void setup() {
   preferences.begin("wifi_config", false);
 
   String savedMqttServer = preferences.getString("mqtt_server", "");
-  String savedRemoteMqttTopic = preferences.getString("remoteMqttTopic", "default_topic");
+  String savedRemoteMqttTopic = preferences.getString("remoteMqttTopic", "VREUNDE/Slidget/");
 
   WiFiManagerParameter custom_mqtt_server("mqtt_server", "MQTT Server", savedMqttServer.c_str(), 40);
   WiFiManagerParameter custom_remote_mqtt_topic("incoming_mqtt_topic", "Incoming MQTT Topic", savedRemoteMqttTopic.c_str(), 40);

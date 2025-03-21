@@ -18,7 +18,7 @@ String getDeviceName() {
 }
 
 String getVreundeTopicForDevice() {
-    return "VREUNDE/" + getDeviceName() + "/" + getDeviceId();
+    return "VREUNDE/" + deviceType + "/" + getDeviceId();
 }
 
 void saveConfigCallback() {
