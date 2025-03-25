@@ -9,10 +9,10 @@
 ## Getting started
 
 1. Clone the repository and open the project with PlatformIO using the platformio.ini file.
-`git clone https://github.com/moxdlab/vreunde.slider.git`
+`git clone https://github.com/moxdlab/vreunde.slidget.code.git`
 
 2. Change to the working directory of the project and copy `include/Config.h.example` to `include/Config.h`.
-`cd vreunde.slider && cp include/Config.h.example include/Config.h`
+`cd vreunde.slidget && cp include/Config.h.example include/Config.h`
 
 3. Update the variables in include/Config.h.
 `nano include/Config.h`
