@@ -1,4 +1,4 @@
-# vreunde.slider
+# vreunde.slidget.code
 
 ## Prerequisites
 
