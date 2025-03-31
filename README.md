@@ -1,5 +1,9 @@
 # vreunde.slidget.code
 
+## Manual
+
+https://docs.google.com/document/d/1vQ8ZXxfQPmpZpXnukWhRUlZcQwO5ioZUOeTgFxeZbDs/edit?usp=sharing
+
 ## Prerequisites
 
 - ESP32 or Seeed Xiao32C3
