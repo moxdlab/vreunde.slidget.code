@@ -37,17 +37,18 @@ void setup() {
   WiFiManagerParameter custom_remote_mqtt_topic("incoming_mqtt_topic", "Incoming MQTT Topic", savedRemoteMqttTopic.c_str(), 40);
 
   addWiFiManagerParameter(custom_mqtt_server);
-  addWiFiManagerParameter(custom_remote_mqtt_topic);
+  //addWiFiManagerParameter(custom_remote_mqtt_topic);
   setupWiFiManager("Slidget");
 
-  String newRemoteMqttTopic = String(custom_remote_mqtt_topic.getValue());
-  if (newRemoteMqttTopic != "" && newRemoteMqttTopic != preferences.getString("remoteMqttTopic")) {
-    Serial.println("New Remote MQTT Topic saved: " + newRemoteMqttTopic);
-    preferences.putString("remoteMqttTopic", newRemoteMqttTopic);
-  }
+  //String newRemoteMqttTopic = String(custom_remote_mqtt_topic.getValue());
+  //if (newRemoteMqttTopic != "" && newRemoteMqttTopic != preferences.getString("remoteMqttTopic")) {
+  //  Serial.println("New Remote MQTT Topic saved: " + newRemoteMqttTopic);
+  //  preferences.putString("remoteMqttTopic", newRemoteMqttTopic);
+  //}
 
   setupMqtt(custom_mqtt_server.getValue());
-  subscribeToTopic(custom_remote_mqtt_topic.getValue());
+  //subscribeToTopic(custom_remote_mqtt_topic.getValue());
+  subscribeToTopic("VREUNDE/Slidget/");
   mqttOnMessage(messageReceived);
  
   myPID.SetMode(AUTOMATIC);
