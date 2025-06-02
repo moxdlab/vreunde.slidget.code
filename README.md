@@ -38,3 +38,6 @@ https://docs.google.com/document/d/1vQ8ZXxfQPmpZpXnukWhRUlZcQwO5ioZUOeTgFxeZbDs/
 # Gen 2.
 
 ![signal-2024-11-28-153817](https://github.com/user-attachments/assets/5c5b4a19-9912-4e4a-9901-e088325a7bb9)
+
+# Gen 3.
+
