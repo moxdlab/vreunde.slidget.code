@@ -41,3 +41,4 @@ https://docs.google.com/document/d/1vQ8ZXxfQPmpZpXnukWhRUlZcQwO5ioZUOeTgFxeZbDs/
 
 # Gen 3.
 
+![PXL_20250602_083057439](https://github.com/user-attachments/assets/ef54ce76-2ea9-48b1-b036-600a5f9a30cf)
