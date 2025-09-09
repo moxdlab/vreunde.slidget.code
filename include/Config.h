@@ -2,8 +2,11 @@
 #define CONFIG_H
 
 const int BOOT_BUTTON_PIN = 9;
-const int POT_PIN = 3;
-const int PWM_PIN = 2;
+const int BUTTON_PIN = 10;
+const int LED_PIN = 20;
+const int TCH_PIN = 3;
+const int POT_PIN = 4;
+const int PWM_PIN = 6;
 const int IN1_PIN = 21;
 const int IN2_PIN = 7;
 

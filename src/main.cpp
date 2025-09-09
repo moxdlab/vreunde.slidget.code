@@ -2,10 +2,16 @@
 #include <Config.h>
 #include <PID_v1.h>
 #include <Preferences.h>
+#include <Adafruit_NeoPixel.h>
+
+#define LED_COUNT 1
+
+Adafruit_NeoPixel px(LED_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);
 
 unsigned long lastUpdateTime = 0;
 int currentPos = 0;
 int lastPos = 0;
+int TCHInput = 0;
 
 double Setpoint, Input, Output;
 double Kp = .09, Ki = 0, Kd = 0;
@@ -20,7 +26,14 @@ void messageReceived(String &topic, String &payload) {
 
 void setup() {
   Serial.begin(115200);
-  
+
+  px.begin();
+  px.setBrightness(100);
+  px.show();
+  px.setPixelColor(0, px.Color(255,0,0)); px.show();
+
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  pinMode(TCH_PIN, INPUT);
   pinMode(POT_PIN, INPUT);
   pinMode(PWM_PIN, OUTPUT);
   pinMode(IN1_PIN, OUTPUT);
@@ -31,7 +44,7 @@ void setup() {
   preferences.begin("wifi_config", false);
 
   String savedMqttServer = preferences.getString("mqtt_server", "");
-  String savedRemoteMqttTopic = preferences.getString("remoteMqttTopic", "VREUNDE/Slidget/");
+  String savedRemoteMqttTopic = preferences.getString("remoteMqttTopic", "VREUNDE/Slidget/test");
 
   WiFiManagerParameter custom_mqtt_server("mqtt_server", "MQTT Server", savedMqttServer.c_str(), 40);
   WiFiManagerParameter custom_remote_mqtt_topic("incoming_mqtt_topic", "Incoming MQTT Topic", savedRemoteMqttTopic.c_str(), 40);
@@ -48,7 +61,7 @@ void setup() {
 
   setupMqtt(custom_mqtt_server.getValue());
   //subscribeToTopic(custom_remote_mqtt_topic.getValue());
-  subscribeToTopic("VREUNDE/Slidget/");
+  subscribeToTopic("VREUNDE/Slidget/test2");
   mqttOnMessage(messageReceived);
  
   myPID.SetMode(AUTOMATIC);
@@ -71,6 +84,18 @@ void updateMotor() {
 void loop() {
   mqttLoop();
   ensureMqttConnected();
+
+  int buttonState = digitalRead(BUTTON_PIN);
+
+  if (buttonState == LOW) {
+    Serial.println("Button gedrückt!");
+  } else {
+    Serial.println("Button losgelassen!");
+  }
+
+  //TCHInput = analogRead(TCH_PIN);
+  //Serial.println(TCHInput);
+  //delay(250);
 
   Input = analogRead(POT_PIN);
   myPID.Compute();
