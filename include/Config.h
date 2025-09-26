@@ -7,8 +7,8 @@ const int LED_PIN = 20;
 const int TCH_PIN = 3;
 const int POT_PIN = 4;
 const int PWM_PIN = 6;
-const int IN1_PIN = 21;
-const int IN2_PIN = 7;
+const int IN1_PIN = 7;
+const int IN2_PIN = 21;
 
 const int MAX_SPEED = 255;
 const int THRESHOLD = 10;

@@ -85,13 +85,14 @@ void loop() {
   mqttLoop();
   ensureMqttConnected();
 
-  int buttonState = digitalRead(BUTTON_PIN);
+  int buttonState = analogRead(TCH_PIN);
+  Serial.println(buttonState);
 
-  if (buttonState == LOW) {
-    Serial.println("Button gedrückt!");
-  } else {
-    Serial.println("Button losgelassen!");
-  }
+  //if (buttonState == LOW) {
+  //  Serial.println("Button gedrückt!");
+  //} else {
+  //  Serial.println("Button losgelassen!");
+  //}
 
   //TCHInput = analogRead(TCH_PIN);
   //Serial.println(TCHInput);
