@@ -50,18 +50,17 @@ void setup() {
   WiFiManagerParameter custom_remote_mqtt_topic("incoming_mqtt_topic", "Incoming MQTT Topic", savedRemoteMqttTopic.c_str(), 40);
 
   addWiFiManagerParameter(custom_mqtt_server);
-  //addWiFiManagerParameter(custom_remote_mqtt_topic);
+  addWiFiManagerParameter(custom_remote_mqtt_topic);
   setupWiFiManager("Slidget");
 
-  //String newRemoteMqttTopic = String(custom_remote_mqtt_topic.getValue());
-  //if (newRemoteMqttTopic != "" && newRemoteMqttTopic != preferences.getString("remoteMqttTopic")) {
-  //  Serial.println("New Remote MQTT Topic saved: " + newRemoteMqttTopic);
-  //  preferences.putString("remoteMqttTopic", newRemoteMqttTopic);
-  //}
+  String newRemoteMqttTopic = String(custom_remote_mqtt_topic.getValue());
+  if (newRemoteMqttTopic != "" && newRemoteMqttTopic != preferences.getString("remoteMqttTopic")) {
+    Serial.println("New Remote MQTT Topic saved: " + newRemoteMqttTopic);
+    preferences.putString("remoteMqttTopic", newRemoteMqttTopic);
+  }
 
   setupMqtt(custom_mqtt_server.getValue());
-  //subscribeToTopic(custom_remote_mqtt_topic.getValue());
-  subscribeToTopic("VREUNDE/Slidget/test2");
+  subscribeToTopic(custom_remote_mqtt_topic.getValue());
   mqttOnMessage(messageReceived);
  
   myPID.SetMode(AUTOMATIC);
@@ -85,29 +84,16 @@ void loop() {
   mqttLoop();
   ensureMqttConnected();
 
-  int buttonState = analogRead(TCH_PIN);
-  Serial.println(buttonState);
-
-  //if (buttonState == LOW) {
-  //  Serial.println("Button gedrückt!");
-  //} else {
-  //  Serial.println("Button losgelassen!");
-  //}
+  //int buttonState = analogRead(TCH_PIN);
+  //Serial.println(buttonState);
 
   //TCHInput = analogRead(TCH_PIN);
   //Serial.println(TCHInput);
-  //delay(250);
+  delay(250);
 
   Input = analogRead(POT_PIN);
   myPID.Compute();
   updateMotor();
-
-  //Serial.print(">Input:");
-  //Serial.println(Input);
-
-  //Serial.print(">Output:");
-  //Serial.println(Output);
-
 
   unsigned long now = millis();
   if (now - lastUpdateTime >= RATE_LIMIT) {
