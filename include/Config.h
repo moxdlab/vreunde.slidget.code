@@ -13,20 +13,21 @@ const int IN2_PIN = 21;
 
 // LEDC Configuration for silent PWM
 const int PWM_CHANNEL = 0;
-const int PWM_FREQUENCY = 25000;  // 25kHz - above human hearing
-const int PWM_RESOLUTION = 8;      // 8-bit resolution (0-255)
+const int PWM_FREQUENCY = 25000; // 25kHz - above human hearing
+const int PWM_RESOLUTION = 8;    // 8-bit resolution (0-255)
 
 // Motor Control
 const int MAX_SPEED = 255;
-const int MOTOR_DEADZONE = 20;
+const int MOTOR_DEADZONE = 15; // Slightly reduced from 20, but not too aggressive
 
 // Position Thresholds
-const int THRESHOLD = 10;
-const int VELOCITY_THRESHOLD = 50;  // Threshold to detect active user movement
+// ADC range: 0-4095 over ~60mm = ~68 counts/mm
+const int THRESHOLD = 50;           // ~0.7mm - balanced accuracy
+const int VELOCITY_THRESHOLD = 300; // ~4.4mm/s - detect intentional movement
 
 // Timing Configuration (milliseconds)
-const int PID_UPDATE_INTERVAL = 20;      // 50Hz PID loop
-const int MQTT_PUBLISH_INTERVAL = 100;   // 10Hz MQTT publish rate
-const int MQTT_CHECK_INTERVAL = 10;      // Check MQTT frequently
+const int PID_UPDATE_INTERVAL = 20;    // 50Hz PID loop
+const int MQTT_PUBLISH_INTERVAL = 100; // 10Hz MQTT publish rate
+const int MQTT_CHECK_INTERVAL = 10;    // Check MQTT frequently
 
 #endif

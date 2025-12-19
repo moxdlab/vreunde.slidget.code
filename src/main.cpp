@@ -6,15 +6,40 @@
 
 #define LED_COUNT 1
 
+// Movement states
+enum MovementState
+{
+  IDLE,         // No movement, synchronized
+  USER_CONTROL, // Local user is actively moving
+  REMOTE_SYNC   // Following remote slider position
+};
+
 Adafruit_NeoPixel px(LED_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);
 
-unsigned long lastUpdateTime = 0;
+// Timing variables
+unsigned long lastPIDUpdate = 0;
+unsigned long lastMQTTPublish = 0;
+unsigned long lastMQTTCheck = 0;
+unsigned long lastVelocityUpdate = 0;
+
+// Position and velocity tracking
 int currentPos = 0;
 int lastPos = 0;
-int TCHInput = 0;
+int remotePos = 0;
+float velocity = 0.0;
+int lastVelocityPos = 0;
 
+// State machine
+MovementState currentState = IDLE;
+bool remoteBothMoving = false;   // Track if remote slider detects simultaneous movement
+int errorHistory[3] = {0, 0, 0}; // Track last 3 error samples for trend
+int errorHistoryIndex = 0;
+
+// PID Controller
 double Setpoint, Input, Output;
-double Kp = .09, Ki = 0, Kd = 0;
+double Kp = .09, Ki = 0, Kd = 0; // Pure P controller - most stable
+double normalKp = 0.09;          // Normal operation gain
+double resistanceKp = 0.18;      // Resistance mode gain (2x stronger)
 PID myPID(&Input, &Output, &Setpoint, Kp, Ki, Kd, DIRECT);
 
 Preferences preferences;
@@ -22,7 +47,95 @@ Preferences preferences;
 void messageReceived(String &topic, String &payload)
 {
   Serial.println("\nIncoming: " + topic + " - " + payload);
-  Setpoint = payload.toInt();
+
+  // Parse message format: "position:velocity:state"
+  int firstColon = payload.indexOf(':');
+  int secondColon = payload.indexOf(':', firstColon + 1);
+
+  if (firstColon > 0 && secondColon > 0)
+  {
+    remotePos = payload.substring(0, firstColon).toInt();
+    float remoteVelocity = payload.substring(firstColon + 1, secondColon).toFloat();
+    char remoteState = payload.charAt(secondColon + 1);
+
+    // Detect simultaneous movement (both in USER_CONTROL)
+    bool wasBothMoving = remoteBothMoving;
+    remoteBothMoving = (remoteState == 'U' && currentState == USER_CONTROL);
+
+    // Handle remote IDLE state first - even in resistance mode
+    if (remoteState == 'I')
+    {
+      if (currentState == REMOTE_SYNC || remoteBothMoving)
+      {
+        // Remote went idle, we should too
+        currentState = IDLE;
+        Serial.println("State: IDLE (remote released)");
+        remoteBothMoving = false;
+
+        // Restore normal PID gain if we were in resistance mode
+        if (Kp != normalKp)
+        {
+          Kp = normalKp;
+          myPID.SetTunings(Kp, Ki, Kd);
+        }
+        return;
+      }
+    }
+
+    if (remoteBothMoving)
+    {
+      if (!wasBothMoving)
+      {
+        Serial.println("*** BOTH MOVING - Resistance Mode ***");
+      }
+      // In resistance mode: actively fight by trying to reach remote's position
+      // This creates real physical resistance!
+      Setpoint = remotePos;
+
+      // Increase PID gain for stronger resistance
+      if (Kp != resistanceKp)
+      {
+        Kp = resistanceKp;
+        myPID.SetTunings(Kp, Ki, Kd);
+      }
+      return;
+    }
+
+    // Clear resistance mode when it ends
+    if (wasBothMoving && !remoteBothMoving)
+    {
+      Serial.println("Resistance mode ended");
+      // Restore normal PID gain
+      if (Kp != normalKp)
+      {
+        Kp = normalKp;
+        myPID.SetTunings(Kp, Ki, Kd);
+      }
+    }
+
+    // Only update setpoint if remote is in USER_CONTROL or if we're IDLE
+    if (remoteState == 'U' || currentState == IDLE)
+    {
+      Setpoint = remotePos;
+
+      // Transition to REMOTE_SYNC if we're not in USER_CONTROL
+      // Remove velocity check - we should always follow when remote is moving
+      if (currentState != USER_CONTROL)
+      {
+        currentState = REMOTE_SYNC;
+      }
+    }
+  }
+  else
+  {
+    // Fallback: old format (just position)
+    remotePos = payload.toInt();
+    Setpoint = remotePos;
+    if (currentState != USER_CONTROL)
+    {
+      currentState = REMOTE_SYNC;
+    }
+  }
 }
 
 void setup()
@@ -73,6 +186,16 @@ void setup()
 
   myPID.SetMode(AUTOMATIC);
   myPID.SetOutputLimits(-MAX_SPEED, MAX_SPEED);
+
+  // Initialize position
+  currentPos = analogRead(POT_PIN);
+  lastPos = currentPos;
+  lastVelocityPos = currentPos;
+  Setpoint = currentPos;
+  Input = currentPos;
+
+  px.setPixelColor(0, px.Color(0, 255, 0)); // Green - ready
+  px.show();
 }
 
 void updateMotor()
@@ -90,30 +213,173 @@ void updateMotor()
   ledcWrite(PWM_CHANNEL, min(abs(int(Output)), MAX_SPEED));
 }
 
+void updateLED()
+{
+  // Check for resistance mode first (both moving)
+  if (remoteBothMoving)
+  {
+    // Orange - both users pushing against each other
+    px.setPixelColor(0, px.Color(255, 100, 0));
+  }
+  else
+  {
+    switch (currentState)
+    {
+    case IDLE:
+      // Green - synchronized and idle
+      px.setPixelColor(0, px.Color(0, 255, 0));
+      break;
+    case USER_CONTROL:
+      // Blue - user is actively controlling
+      px.setPixelColor(0, px.Color(0, 0, 255));
+      break;
+    case REMOTE_SYNC:
+      // Yellow - following remote position
+      px.setPixelColor(0, px.Color(255, 255, 0));
+      break;
+    }
+  }
+  px.show();
+}
+
 void loop()
 {
-  mqttLoop();
-  ensureMqttConnected();
-
-  // int buttonState = analogRead(TCH_PIN);
-  // Serial.println(buttonState);
-
-  // TCHInput = analogRead(TCH_PIN);
-  // Serial.println(TCHInput);
-  delay(250);
-
-  Input = analogRead(POT_PIN);
-  myPID.Compute();
-  updateMotor();
-
   unsigned long now = millis();
-  if (now - lastUpdateTime >= RATE_LIMIT)
+
+  // MQTT connection check (high frequency)
+  if (now - lastMQTTCheck >= MQTT_CHECK_INTERVAL)
   {
-    lastUpdateTime = now;
-    if (abs(Input - lastPos) > THRESHOLD)
+    lastMQTTCheck = now;
+    mqttLoop();
+    ensureMqttConnected();
+  }
+
+  // Calculate velocity (every 50ms for smooth calculation)
+  if (now - lastVelocityUpdate >= 50)
+  {
+    unsigned long deltaTime = now - lastVelocityUpdate;
+    lastVelocityUpdate = now;
+
+    int posChange = currentPos - lastVelocityPos;
+
+    // Apply deadband to filter out sensor noise
+    if (abs(posChange) < 20)
+    { // ~0.3mm - ignore tiny fluctuations
+      posChange = 0;
+    }
+
+    velocity = (posChange * 1000.0) / deltaTime; // units per second
+    lastVelocityPos = currentPos;
+  }
+
+  // PID update loop
+  if (now - lastPIDUpdate >= PID_UPDATE_INTERVAL)
+  {
+    lastPIDUpdate = now;
+
+    // Read current position
+    currentPos = analogRead(POT_PIN);
+    Input = currentPos;
+
+    // State machine transitions
+    int positionError = abs(currentPos - Setpoint);
+
+    if (abs(velocity) > VELOCITY_THRESHOLD)
     {
-      publishToTopic(String(Input));
-      lastPos = Input;
+      // High velocity detected - but is it user or motor?
+
+      if (currentState == IDLE)
+      {
+        // From IDLE, high velocity means user is moving
+        currentState = USER_CONTROL;
+        Serial.println("State: USER_CONTROL");
+      }
+      else if (currentState == REMOTE_SYNC)
+      {
+        // In REMOTE_SYNC with high velocity - check if user is fighting motor
+        // Use multi-sample error trend to avoid false positives
+
+        // Check if error is consistently increasing over last 3 samples
+        bool errorIncreasing = true;
+        for (int i = 0; i < 2; i++)
+        {
+          int idx1 = (errorHistoryIndex + i) % 3;
+          int idx2 = (errorHistoryIndex + i + 1) % 3;
+          if (errorHistory[idx2] <= errorHistory[idx1] + 20)
+          {
+            errorIncreasing = false;
+            break;
+          }
+        }
+
+        if (errorIncreasing && positionError > 100)
+        {
+          // Error consistently increasing + large error = user is fighting motor!
+          currentState = USER_CONTROL;
+          Serial.println("State: USER_CONTROL (fighting motor - error trend)");
+        }
+        // Otherwise stay in REMOTE_SYNC - motor is moving us toward target
+      }
+
+      // Keep updating setpoint while user is actively moving
+      if (currentState == USER_CONTROL)
+      {
+        Setpoint = currentPos;
+      }
+    }
+    else if (currentState == USER_CONTROL)
+    {
+      // Velocity dropped - user stopped moving
+      // Lock in the final position as setpoint
+      Setpoint = currentPos;
+      currentState = IDLE;
+      Serial.println("State: IDLE (user released)");
+
+      // Immediately send IDLE message so remote slider can also go idle
+      String idleMessage = String(currentPos) + ":0:I";
+      publishToTopic(idleMessage);
+      lastPos = currentPos;
+      Serial.println("Sent IDLE notification to remote");
+    }
+    else if (currentState == REMOTE_SYNC)
+    {
+      // Check if we've reached the remote position
+      // More lenient check - just position error, velocity will naturally be low when stopped
+      if (positionError < THRESHOLD)
+      {
+        currentState = IDLE;
+        Serial.println("State: IDLE (synced)");
+      }
+    }
+
+    // Store error in circular buffer for trend analysis
+    errorHistoryIndex = (errorHistoryIndex + 1) % 3;
+    errorHistory[errorHistoryIndex] = positionError;
+
+    // Run PID controller
+    myPID.Compute();
+    updateMotor();
+    updateLED();
+  }
+
+  // MQTT publish loop
+  if (now - lastMQTTPublish >= MQTT_PUBLISH_INTERVAL)
+  {
+    lastMQTTPublish = now;
+
+    // Only publish when in USER_CONTROL
+    if (currentState == USER_CONTROL && abs(currentPos - lastPos) > THRESHOLD)
+    {
+      // Format: "position:velocity:state"
+      char stateChar = 'U';
+      String message = String(currentPos) + ":" + String(velocity, 0) + ":" + stateChar;
+      publishToTopic(message);
+      lastPos = currentPos;
+
+      Serial.print("Published: ");
+      Serial.print(message);
+      Serial.print(" | State: ");
+      Serial.println(stateChar);
     }
   }
 }
