@@ -21,6 +21,13 @@ unsigned long lastPIDUpdate = 0;
 unsigned long lastMQTTPublish = 0;
 unsigned long lastMQTTCheck = 0;
 unsigned long lastVelocityUpdate = 0;
+unsigned long lastRemoteUMessageTime = 0; // Last time we received a remote 'U' (movement) update
+unsigned long lastTouchCheck = 0;         // Last time we measured touch
+
+// Touch detection
+uint32_t lastTouchMeasurement = 50000; // Last measured capacitance index
+bool isTouching = false;               // Current touch state
+int touchDebounceCounter = 0;          // Debounce counter: require 2 consecutive touched samples
 
 // Position and velocity tracking
 int currentPos = 0;
@@ -61,6 +68,12 @@ void messageReceived(String &topic, String &payload)
     // Detect simultaneous movement (both in USER_CONTROL)
     bool wasBothMoving = remoteBothMoving;
     remoteBothMoving = (remoteState == 'U' && currentState == USER_CONTROL);
+
+    // Track last time we saw remote movement updates
+    if (remoteState == 'U')
+    {
+      lastRemoteUMessageTime = millis();
+    }
 
     // Handle remote IDLE state first - even in resistance mode
     if (remoteState == 'I')
@@ -135,7 +148,69 @@ void messageReceived(String &topic, String &payload)
     {
       currentState = REMOTE_SYNC;
     }
+    // Treat any legacy position update as movement
+    lastRemoteUMessageTime = millis();
   }
+}
+
+uint32_t measureTouchCapacitance()
+{
+  uint32_t measurement = 0;
+
+  for (int i = 0; i < TOUCH_MEASUREMENT_SAMPLES; i++)
+  {
+    // Discharge capacitor
+    pinMode(TCH_PIN, OUTPUT);
+    digitalWrite(TCH_PIN, LOW);
+    delayMicroseconds(5);
+
+    // Switch to input (WITHOUT pullup - let external pullup charge it)
+    pinMode(TCH_PIN, INPUT);
+    uint32_t start = micros();
+
+    // Measure time for pin to go HIGH
+    while (digitalRead(TCH_PIN) == LOW && (micros() - start) < 1000)
+      ;
+
+    measurement += (micros() - start);
+  }
+
+  return measurement;
+}
+
+// Hysteresis-based touch detection with debounce
+bool updateTouchState()
+{
+  bool rawTouched = false;
+
+  if (!isTouching && lastTouchMeasurement < TOUCH_ON)
+  {
+    // Not yet touched, but measurement below ON threshold
+    rawTouched = true;
+  }
+  else if (isTouching && lastTouchMeasurement <= TOUCH_OFF)
+  {
+    // Already touched, and measurement still below OFF threshold (hysteresis)
+    rawTouched = true;
+  }
+
+  // Debounce: require 2 consecutive rawTouched samples
+  if (rawTouched)
+  {
+    touchDebounceCounter++;
+    if (touchDebounceCounter >= 2)
+    {
+      isTouching = true;
+      touchDebounceCounter = 2; // Cap to avoid overflow
+    }
+  }
+  else
+  {
+    touchDebounceCounter = 0;
+    isTouching = false;
+  }
+
+  return isTouching;
 }
 
 void setup()
@@ -149,7 +224,7 @@ void setup()
   px.show();
 
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-  pinMode(TCH_PIN, INPUT);
+  pinMode(TCH_PIN, INPUT_PULLUP);
   pinMode(POT_PIN, INPUT);
   pinMode(PWM_PIN, OUTPUT);
   pinMode(IN1_PIN, OUTPUT);
@@ -272,6 +347,23 @@ void loop()
     lastVelocityPos = currentPos;
   }
 
+  // Measure touch capacitance (every 100ms)
+  if (now - lastTouchCheck >= 100)
+  {
+    lastTouchCheck = now;
+    lastTouchMeasurement = measureTouchCapacitance();
+    updateTouchState(); // Apply hysteresis and debounce
+
+    // Debug: log touch state changes
+    static bool lastTouchState = false;
+    if (isTouching != lastTouchState)
+    {
+      Serial.print("Touch: ");
+      Serial.println(isTouching ? "TOUCHED" : "RELEASED");
+      lastTouchState = isTouching;
+    }
+  }
+
   // PID update loop
   if (now - lastPIDUpdate >= PID_UPDATE_INTERVAL)
   {
@@ -287,17 +379,22 @@ void loop()
     if (abs(velocity) > VELOCITY_THRESHOLD)
     {
       // High velocity detected - but is it user or motor?
+      // Also require that slider is being physically touched
 
       if (currentState == IDLE)
       {
-        // From IDLE, high velocity means user is moving
-        currentState = USER_CONTROL;
-        Serial.println("State: USER_CONTROL");
+        // From IDLE, high velocity + touch means user is moving
+        if (isTouching)
+        {
+          currentState = USER_CONTROL;
+          Serial.println("State: USER_CONTROL (velocity + touch)");
+        }
       }
       else if (currentState == REMOTE_SYNC)
       {
         // In REMOTE_SYNC with high velocity - check if user is fighting motor
         // Use multi-sample error trend to avoid false positives
+        // Also require physical touch to confirm user intent
 
         // Check if error is consistently increasing over last 3 samples
         bool errorIncreasing = true;
@@ -312,11 +409,11 @@ void loop()
           }
         }
 
-        if (errorIncreasing && positionError > 100)
+        if (errorIncreasing && positionError > 100 && isTouching)
         {
-          // Error consistently increasing + large error = user is fighting motor!
+          // Error consistently increasing + large error + touch = user is fighting motor!
           currentState = USER_CONTROL;
-          Serial.println("State: USER_CONTROL (fighting motor - error trend)");
+          Serial.println("State: USER_CONTROL (fighting motor - error trend + touch)");
         }
         // Otherwise stay in REMOTE_SYNC - motor is moving us toward target
       }
@@ -349,6 +446,15 @@ void loop()
       {
         currentState = IDLE;
         Serial.println("State: IDLE (synced)");
+      }
+      else
+      {
+        // In REMOTE_SYNC with no fresh remote movement updates for a while -> revert to IDLE
+        if (now - lastRemoteUMessageTime > REMOTE_IDLE_TIMEOUT)
+        {
+          currentState = IDLE;
+          Serial.println("State: IDLE (remote inactive timeout)");
+        }
       }
     }
 

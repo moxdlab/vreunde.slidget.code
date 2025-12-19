@@ -30,4 +30,14 @@ const int PID_UPDATE_INTERVAL = 20;    // 50Hz PID loop
 const int MQTT_PUBLISH_INTERVAL = 100; // 10Hz MQTT publish rate
 const int MQTT_CHECK_INTERVAL = 10;    // Check MQTT frequently
 
+// Remote inactivity timeout: revert REMOTE_SYNC to IDLE if no
+// remote movement updates arrive within this window (milliseconds)
+const int REMOTE_IDLE_TIMEOUT = 500;
+
+// Touch detection thresholds with hysteresis
+// Untouched: ~50020-50682; Touched: ~41680-46826
+const uint32_t TOUCH_ON = 48000;               // Enter touched when measurement < 48000
+const uint32_t TOUCH_OFF = 49500;              // Exit touched when measurement > 49500
+const uint32_t TOUCH_MEASUREMENT_SAMPLES = 50; // Number of samples to average
+
 #endif
