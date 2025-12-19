@@ -19,18 +19,21 @@ PID myPID(&Input, &Output, &Setpoint, Kp, Ki, Kd, DIRECT);
 
 Preferences preferences;
 
-void messageReceived(String &topic, String &payload) {
+void messageReceived(String &topic, String &payload)
+{
   Serial.println("\nIncoming: " + topic + " - " + payload);
   Setpoint = payload.toInt();
 }
 
-void setup() {
+void setup()
+{
   Serial.begin(115200);
 
   px.begin();
   px.setBrightness(100);
   px.show();
-  px.setPixelColor(0, px.Color(255,0,0)); px.show();
+  px.setPixelColor(0, px.Color(255, 0, 0));
+  px.show();
 
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   pinMode(TCH_PIN, INPUT);
@@ -38,6 +41,10 @@ void setup() {
   pinMode(PWM_PIN, OUTPUT);
   pinMode(IN1_PIN, OUTPUT);
   pinMode(IN2_PIN, OUTPUT);
+
+  // Configure LEDC for silent PWM motor control
+  ledcSetup(PWM_CHANNEL, PWM_FREQUENCY, PWM_RESOLUTION);
+  ledcAttachPin(PWM_PIN, PWM_CHANNEL);
 
   Serial.println(">clear");
 
@@ -54,7 +61,8 @@ void setup() {
   setupWiFiManager("Slidget");
 
   String newRemoteMqttTopic = String(custom_remote_mqtt_topic.getValue());
-  if (newRemoteMqttTopic != "" && newRemoteMqttTopic != preferences.getString("remoteMqttTopic")) {
+  if (newRemoteMqttTopic != "" && newRemoteMqttTopic != preferences.getString("remoteMqttTopic"))
+  {
     Serial.println("New Remote MQTT Topic saved: " + newRemoteMqttTopic);
     preferences.putString("remoteMqttTopic", newRemoteMqttTopic);
   }
@@ -62,33 +70,36 @@ void setup() {
   setupMqtt(custom_mqtt_server.getValue());
   subscribeToTopic(custom_remote_mqtt_topic.getValue());
   mqttOnMessage(messageReceived);
- 
+
   myPID.SetMode(AUTOMATIC);
   myPID.SetOutputLimits(-MAX_SPEED, MAX_SPEED);
 }
 
-void updateMotor() {
-  if (abs(Output) < 20) {
+void updateMotor()
+{
+  if (abs(Output) < MOTOR_DEADZONE)
+  {
     digitalWrite(IN1_PIN, LOW);
     digitalWrite(IN2_PIN, LOW);
-    analogWrite(PWM_PIN, 0);
+    ledcWrite(PWM_CHANNEL, 0);
     return;
   }
 
   digitalWrite(IN1_PIN, Output > 0);
   digitalWrite(IN2_PIN, Output < 0);
-  analogWrite(PWM_PIN, min(abs(int(Output)), 255));
+  ledcWrite(PWM_CHANNEL, min(abs(int(Output)), MAX_SPEED));
 }
 
-void loop() {
+void loop()
+{
   mqttLoop();
   ensureMqttConnected();
 
-  //int buttonState = analogRead(TCH_PIN);
-  //Serial.println(buttonState);
+  // int buttonState = analogRead(TCH_PIN);
+  // Serial.println(buttonState);
 
-  //TCHInput = analogRead(TCH_PIN);
-  //Serial.println(TCHInput);
+  // TCHInput = analogRead(TCH_PIN);
+  // Serial.println(TCHInput);
   delay(250);
 
   Input = analogRead(POT_PIN);
@@ -96,9 +107,11 @@ void loop() {
   updateMotor();
 
   unsigned long now = millis();
-  if (now - lastUpdateTime >= RATE_LIMIT) {
+  if (now - lastUpdateTime >= RATE_LIMIT)
+  {
     lastUpdateTime = now;
-    if (abs(Input - lastPos) > THRESHOLD) {
+    if (abs(Input - lastPos) > THRESHOLD)
+    {
       publishToTopic(String(Input));
       lastPos = Input;
     }
