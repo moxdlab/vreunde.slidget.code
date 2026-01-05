@@ -85,22 +85,21 @@ void messageReceived(String &topic, String &payload)
     // Handle remote IDLE state first - even in resistance mode
     if (remoteState == 'I')
     {
-      if (currentState == REMOTE_SYNC || remoteBothMoving)
-      {
-        // Remote went idle, we should too
-        currentState = IDLE;
-        Serial.println("State: IDLE (remote released)");
-        remoteBothMoving = false;
 
-        // Restore normal PID gains if we were in resistance mode
-        if (Kp != normalKp || Ki != normalKi)
-        {
-          Kp = normalKp;
-          Ki = normalKi;
-          myPID.SetTunings(Kp, Ki, Kd);
-        }
-        return;
+      // Remote went idle, we should snap to its last position regardless of our state
+      Setpoint = remotePos;
+      currentState = IDLE;
+      Serial.println("State: IDLE (remote released)");
+      remoteBothMoving = false;
+
+      // Restore normal PID gains if we were in resistance mode
+      if (Kp != normalKp || Ki != normalKi)
+      {
+        Kp = normalKp;
+        Ki = normalKi;
+        myPID.SetTunings(Kp, Ki, Kd);
       }
+      return;
     }
 
     if (remoteBothMoving)
@@ -454,7 +453,9 @@ void loop()
     else if (!isTouching && currentState == USER_CONTROL)
     {
       // Touch released - user has let go
-      // Lock in the final position as setpoint
+      // Lock in the final position as setpoint (fresh read)
+      currentPos = analogRead(POT_PIN);
+      Input = currentPos;
       Setpoint = currentPos;
       currentState = IDLE;
       Serial.println("State: IDLE (touch released)");
