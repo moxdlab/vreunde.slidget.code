@@ -21,8 +21,14 @@ unsigned long lastPIDUpdate = 0;
 unsigned long lastMQTTPublish = 0;
 unsigned long lastMQTTCheck = 0;
 unsigned long lastVelocityUpdate = 0;
-unsigned long lastRemoteUMessageTime = 0; // Last time we received a remote 'U' (movement) update
-unsigned long lastTouchCheck = 0;         // Last time we measured touch
+unsigned long lastRemoteUMessageTime = 0;           // Last time we received a remote 'U' (movement) update
+unsigned long lastTouchCheck = 0;                   // Last time we measured touch
+unsigned long bootTime = 0;                         // Track startup time for stabilization
+const unsigned long BOOT_STABILIZATION_TIME = 3000; // 3 seconds to stabilize
+unsigned long userControlStartTime = 0;             // Track when USER_CONTROL started
+const unsigned long USER_CONTROL_TIMEOUT = 10000;   // 10 seconds max in USER_CONTROL without movement
+unsigned long lastTimeoutExit = 0;                  // Track last forced timeout exit
+const unsigned long TIMEOUT_COOLDOWN = 2000;        // 2 seconds cooldown after timeout
 
 // Touch detection
 uint32_t lastTouchMeasurement = 50000; // Last measured capacitance index
@@ -41,12 +47,15 @@ MovementState currentState = IDLE;
 bool remoteBothMoving = false;   // Track if remote slider detects simultaneous movement
 int errorHistory[3] = {0, 0, 0}; // Track last 3 error samples for trend
 int errorHistoryIndex = 0;
+int lastDistanceToRemote = 0; // Track last distance to detect if moving together or apart
 
 // PID Controller
 double Setpoint, Input, Output;
-double Kp = .09, Ki = 0, Kd = 0; // Pure P controller - most stable
-double normalKp = 0.09;          // Normal operation gain
-double resistanceKp = 0.18;      // Resistance mode gain (2x stronger)
+double Kp = .09, Ki = 0.008, Kd = 0; // Pure P controller - most stable
+double normalKp = 0.09;              // Normal operation gain
+double normalKi = 0.008;             // Normal operation integral
+double resistanceKp = 0.50;          // Resistance mode gain (5.5x stronger)
+double resistanceKi = 0.0;           // Disable integral in resistance mode (prevents windup oscillation)
 PID myPID(&Input, &Output, &Setpoint, Kp, Ki, Kd, DIRECT);
 
 Preferences preferences;
@@ -55,15 +64,13 @@ void messageReceived(String &topic, String &payload)
 {
   Serial.println("\nIncoming: " + topic + " - " + payload);
 
-  // Parse message format: "position:velocity:state"
+  // Parse message format: "position:state"
   int firstColon = payload.indexOf(':');
-  int secondColon = payload.indexOf(':', firstColon + 1);
 
-  if (firstColon > 0 && secondColon > 0)
+  if (firstColon > 0)
   {
     remotePos = payload.substring(0, firstColon).toInt();
-    float remoteVelocity = payload.substring(firstColon + 1, secondColon).toFloat();
-    char remoteState = payload.charAt(secondColon + 1);
+    char remoteState = payload.charAt(firstColon + 1);
 
     // Detect simultaneous movement (both in USER_CONTROL)
     bool wasBothMoving = remoteBothMoving;
@@ -85,10 +92,11 @@ void messageReceived(String &topic, String &payload)
         Serial.println("State: IDLE (remote released)");
         remoteBothMoving = false;
 
-        // Restore normal PID gain if we were in resistance mode
-        if (Kp != normalKp)
+        // Restore normal PID gains if we were in resistance mode
+        if (Kp != normalKp || Ki != normalKi)
         {
           Kp = normalKp;
+          Ki = normalKi;
           myPID.SetTunings(Kp, Ki, Kd);
         }
         return;
@@ -100,16 +108,44 @@ void messageReceived(String &topic, String &payload)
       if (!wasBothMoving)
       {
         Serial.println("*** BOTH MOVING - Resistance Mode ***");
+        // Lock setpoint to CURRENT position - motor will fight any movement away from here
+        Setpoint = currentPos;
+        lastDistanceToRemote = abs(currentPos - remotePos);
       }
-      // In resistance mode: actively fight by trying to reach remote's position
-      // This creates real physical resistance!
-      Setpoint = remotePos;
 
-      // Increase PID gain for stronger resistance
-      if (Kp != resistanceKp)
+      // Direction-aware resistance: check if users are moving together or apart
+      int currentDistance = abs(currentPos - remotePos);
+      bool movingApart = currentDistance > lastDistanceToRemote;
+      lastDistanceToRemote = currentDistance;
+
+      if (movingApart)
       {
-        Kp = resistanceKp;
-        myPID.SetTunings(Kp, Ki, Kd);
+        // Users moving in OPPOSITE directions (distance increasing)
+        // Apply FULL resistance - motor tries to hold current position
+        // Don't update setpoint - keep it locked!
+
+        // Increase PID gain and disable integral for stronger, stable resistance
+        if (Kp != resistanceKp || Ki != resistanceKi)
+        {
+          Kp = resistanceKp;
+          Ki = resistanceKi; // Disable integral to prevent windup oscillation
+          myPID.SetTunings(Kp, Ki, Kd);
+        }
+      }
+      else
+      {
+        // Users moving in SAME direction (distance stable or decreasing)
+        // Apply MINIMAL resistance - just normal control
+        // Update setpoint to follow movement
+        Setpoint = currentPos;
+
+        // Use normal gains - no extra resistance
+        if (Kp != normalKp || Ki != normalKi)
+        {
+          Kp = normalKp;
+          Ki = normalKi;
+          myPID.SetTunings(Kp, Ki, Kd);
+        }
       }
       return;
     }
@@ -118,10 +154,11 @@ void messageReceived(String &topic, String &payload)
     if (wasBothMoving && !remoteBothMoving)
     {
       Serial.println("Resistance mode ended");
-      // Restore normal PID gain
-      if (Kp != normalKp)
+      // Restore normal PID gains (both P and I)
+      if (Kp != normalKp || Ki != normalKi)
       {
         Kp = normalKp;
+        Ki = normalKi;
         myPID.SetTunings(Kp, Ki, Kd);
       }
     }
@@ -159,22 +196,24 @@ uint32_t measureTouchCapacitance()
 
   for (int i = 0; i < TOUCH_MEASUREMENT_SAMPLES; i++)
   {
-    // Discharge capacitor
+    // Discharge capacitor by pulling pin LOW
     pinMode(TCH_PIN, OUTPUT);
     digitalWrite(TCH_PIN, LOW);
     delayMicroseconds(5);
 
-    // Switch to input (WITHOUT pullup - let external pullup charge it)
+    // Return to INPUT mode (Floating) and measure time to go HIGH
+    // User's body acts as the pull-up/noise source
     pinMode(TCH_PIN, INPUT);
-    uint32_t start = micros();
 
-    // Measure time for pin to go HIGH
-    while (digitalRead(TCH_PIN) == LOW && (micros() - start) < 1000)
+    uint32_t start = micros();
+    // Wait for pin to go HIGH or timeout
+    while (digitalRead(TCH_PIN) == LOW && (micros() - start) < TOUCH_TIMEOUT_US)
       ;
 
     measurement += (micros() - start);
   }
-
+  Serial.print("Touch Measurement: ");
+  Serial.println(measurement);
   return measurement;
 }
 
@@ -183,6 +222,7 @@ bool updateTouchState()
 {
   bool rawTouched = false;
 
+  // Logic: Lower value = Touched (Faster charge/noise trigger)
   if (!isTouching && lastTouchMeasurement < TOUCH_ON)
   {
     // Not yet touched, but measurement below ON threshold
@@ -194,7 +234,7 @@ bool updateTouchState()
     rawTouched = true;
   }
 
-  // Debounce: require 2 consecutive rawTouched samples
+  // Debounce: require 2 consecutive rawTouched samples (200ms)
   if (rawTouched)
   {
     touchDebounceCounter++;
@@ -224,7 +264,7 @@ void setup()
   px.show();
 
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-  pinMode(TCH_PIN, INPUT_PULLUP);
+  pinMode(TCH_PIN, INPUT); // Set once here, don't change mode in loop
   pinMode(POT_PIN, INPUT);
   pinMode(PWM_PIN, OUTPUT);
   pinMode(IN1_PIN, OUTPUT);
@@ -271,6 +311,9 @@ void setup()
 
   px.setPixelColor(0, px.Color(0, 255, 0)); // Green - ready
   px.show();
+
+  // Record boot time for stabilization period
+  bootTime = millis();
 }
 
 void updateMotor()
@@ -376,67 +419,85 @@ void loop()
     // State machine transitions
     int positionError = abs(currentPos - Setpoint);
 
-    if (abs(velocity) > VELOCITY_THRESHOLD)
+    // During boot stabilization, don't allow state transitions
+    if (millis() - bootTime < BOOT_STABILIZATION_TIME)
     {
-      // High velocity detected - but is it user or motor?
-      // Also require that slider is being physically touched
-
-      if (currentState == IDLE)
-      {
-        // From IDLE, high velocity + touch means user is moving
-        if (isTouching)
-        {
-          currentState = USER_CONTROL;
-          Serial.println("State: USER_CONTROL (velocity + touch)");
-        }
-      }
-      else if (currentState == REMOTE_SYNC)
-      {
-        // In REMOTE_SYNC with high velocity - check if user is fighting motor
-        // Use multi-sample error trend to avoid false positives
-        // Also require physical touch to confirm user intent
-
-        // Check if error is consistently increasing over last 3 samples
-        bool errorIncreasing = true;
-        for (int i = 0; i < 2; i++)
-        {
-          int idx1 = (errorHistoryIndex + i) % 3;
-          int idx2 = (errorHistoryIndex + i + 1) % 3;
-          if (errorHistory[idx2] <= errorHistory[idx1] + 20)
-          {
-            errorIncreasing = false;
-            break;
-          }
-        }
-
-        if (errorIncreasing && positionError > 100 && isTouching)
-        {
-          // Error consistently increasing + large error + touch = user is fighting motor!
-          currentState = USER_CONTROL;
-          Serial.println("State: USER_CONTROL (fighting motor - error trend + touch)");
-        }
-        // Otherwise stay in REMOTE_SYNC - motor is moving us toward target
-      }
-
-      // Keep updating setpoint while user is actively moving
-      if (currentState == USER_CONTROL)
-      {
-        Setpoint = currentPos;
-      }
+      // Keep slider in IDLE during startup
+      Setpoint = currentPos;
+      currentState = IDLE;
     }
-    else if (currentState == USER_CONTROL)
+    // During timeout cooldown, prevent re-entry to USER_CONTROL
+    else if ((now - lastTimeoutExit) < TIMEOUT_COOLDOWN && isTouching)
     {
-      // Velocity dropped - user stopped moving
+      // Ignore touch during cooldown period
+      Serial.println("Cooldown active - ignoring touch");
+      isTouching = false;
+      touchDebounceCounter = 0;
+    }
+    // Touch-based state machine: primary gate is physical contact
+    else if (isTouching && currentState == IDLE)
+    {
+      // Touch detected from IDLE state
+      currentState = USER_CONTROL;
+      userControlStartTime = now; // Track when we entered USER_CONTROL
+      Serial.println("State: USER_CONTROL (touch detected)");
+    }
+    else if (isTouching && currentState == REMOTE_SYNC)
+    {
+      // Touch detected while in REMOTE_SYNC - user is interfering with motor
+      // Seize control and lock to current position
+      Setpoint = currentPos;
+      currentState = USER_CONTROL;
+      userControlStartTime = now; // Track when we entered USER_CONTROL
+      Serial.println("State: USER_CONTROL (user interfering with motor)");
+    }
+    else if (!isTouching && currentState == USER_CONTROL)
+    {
+      // Touch released - user has let go
       // Lock in the final position as setpoint
       Setpoint = currentPos;
       currentState = IDLE;
-      Serial.println("State: IDLE (user released)");
+      Serial.println("State: IDLE (touch released)");
+
+      // If we were in resistance mode, restore PID gains
+      if (remoteBothMoving)
+      {
+        remoteBothMoving = false;
+        if (Kp != normalKp || Ki != normalKi)
+        {
+          Kp = normalKp;
+          Ki = normalKi;
+          myPID.SetTunings(Kp, Ki, Kd);
+        }
+      }
 
       // Immediately send IDLE message so remote slider can also go idle
-      String idleMessage = String(currentPos) + ":0:I";
+      String idleMessage = String(currentPos) + ":I";
       publishToTopic(idleMessage);
       lastPos = currentPos;
       Serial.println("Sent IDLE notification to remote");
+    }
+    // Stuck detector: Force exit USER_CONTROL if stuck for too long without movement
+    else if (currentState == USER_CONTROL && (now - userControlStartTime) > USER_CONTROL_TIMEOUT)
+    {
+      Serial.println("WARNING: USER_CONTROL timeout - forcing to IDLE (possible noise)");
+      isTouching = false; // Force reset touch state
+      touchDebounceCounter = 0;
+      currentState = IDLE;
+      Setpoint = currentPos;
+      lastTimeoutExit = now; // Start cooldown period
+
+      // Send IDLE message
+      String idleMessage = String(currentPos) + ":I";
+      publishToTopic(idleMessage);
+      lastPos = currentPos;
+    }
+
+    // While in USER_CONTROL, continuously update setpoint to current position
+    // EXCEPT when in resistance mode (both users moving)
+    if (currentState == USER_CONTROL && !remoteBothMoving)
+    {
+      Setpoint = currentPos;
     }
     else if (currentState == REMOTE_SYNC)
     {
@@ -473,19 +534,36 @@ void loop()
   {
     lastMQTTPublish = now;
 
-    // Only publish when in USER_CONTROL
-    if (currentState == USER_CONTROL && abs(currentPos - lastPos) > THRESHOLD)
+    // Publish when in USER_CONTROL (movement OR holding)
+    if (currentState == USER_CONTROL)
     {
-      // Format: "position:velocity:state"
-      char stateChar = 'U';
-      String message = String(currentPos) + ":" + String(velocity, 0) + ":" + stateChar;
-      publishToTopic(message);
-      lastPos = currentPos;
+      // Publish if position changed significantly OR if just holding (send periodic updates)
+      bool positionChanged = abs(currentPos - lastPos) > THRESHOLD;
+      bool holdingInPlace = (now - userControlStartTime) > 500; // Holding for 500ms+
 
-      Serial.print("Published: ");
-      Serial.print(message);
-      Serial.print(" | State: ");
-      Serial.println(stateChar);
+      if (positionChanged || holdingInPlace)
+      {
+        // Format: "position:state"
+        char stateChar = 'U';
+        String message = String(currentPos) + ":" + stateChar;
+        publishToTopic(message);
+        lastPos = currentPos;
+
+        // Reset timeout timer - we're actively in control
+        userControlStartTime = now;
+
+        if (positionChanged)
+        {
+          Serial.print("Published (moved): ");
+        }
+        else
+        {
+          Serial.print("Published (holding): ");
+        }
+        Serial.print(message);
+        Serial.print(" | State: ");
+        Serial.println(stateChar);
+      }
     }
   }
 }
