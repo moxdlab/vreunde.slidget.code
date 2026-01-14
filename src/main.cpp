@@ -3,6 +3,7 @@
 #include <PID_v1.h>
 #include <Preferences.h>
 #include <Adafruit_NeoPixel.h>
+#include <slidget_log.h>
 
 #define LED_COUNT 1
 
@@ -29,6 +30,12 @@ unsigned long userControlStartTime = 0;             // Track when USER_CONTROL s
 const unsigned long USER_CONTROL_TIMEOUT = 10000;   // 10 seconds max in USER_CONTROL without movement
 unsigned long lastTimeoutExit = 0;                  // Track last forced timeout exit
 const unsigned long TIMEOUT_COOLDOWN = 2000;        // 2 seconds cooldown after timeout
+// Standby (timeout) mode via button long-press
+bool standbyMode = false;
+unsigned long buttonPressStart = 0;
+bool buttonWasPressed = false;
+bool longPressHandled = false;
+const unsigned long STANDBY_LONG_PRESS_MS = 5000;
 
 // Touch detection
 uint32_t lastTouchMeasurement = 50000; // Last measured capacitance index
@@ -49,6 +56,39 @@ int errorHistory[3] = {0, 0, 0}; // Track last 3 error samples for trend
 int errorHistoryIndex = 0;
 int lastDistanceToRemote = 0; // Track last distance to detect if moving together or apart
 
+// State helpers
+const char *movementStateToString(MovementState s)
+{
+  switch (s)
+  {
+  case IDLE:
+    return "IDLE";
+  case USER_CONTROL:
+    return "USER_CONTROL";
+  case REMOTE_SYNC:
+    return "REMOTE_SYNC";
+  default:
+    return "UNKNOWN";
+  }
+}
+
+void setState(MovementState newState, const char *reason = nullptr)
+{
+  if (currentState == newState)
+  {
+    return;
+  }
+  currentState = newState;
+  if (reason)
+  {
+    LOG_INFO(String("State: ") + movementStateToString(newState) + " (" + reason + ")");
+  }
+  else
+  {
+    LOG_INFO(String("State: ") + movementStateToString(newState));
+  }
+}
+
 // PID Controller
 double Setpoint, Input, Output;
 double Kp = .09, Ki = 0.008, Kd = 0; // Pure P controller - most stable
@@ -62,7 +102,11 @@ Preferences preferences;
 
 void messageReceived(String &topic, String &payload)
 {
-  Serial.println("\nIncoming: " + topic + " - " + payload);
+  if (standbyMode)
+  {
+    return; // ignore incoming while in standby
+  }
+  LOG_DEBUG(String("Incoming: ") + topic + " - " + payload);
 
   // Parse message format: "position:state"
   int firstColon = payload.indexOf(':');
@@ -85,11 +129,9 @@ void messageReceived(String &topic, String &payload)
     // Handle remote IDLE state first - even in resistance mode
     if (remoteState == 'I')
     {
-
       // Remote went idle, we should snap to its last position regardless of our state
       Setpoint = remotePos;
-      currentState = IDLE;
-      Serial.println("State: IDLE (remote released)");
+      setState(IDLE, "remote released");
       remoteBothMoving = false;
 
       // Restore normal PID gains if we were in resistance mode
@@ -106,7 +148,7 @@ void messageReceived(String &topic, String &payload)
     {
       if (!wasBothMoving)
       {
-        Serial.println("*** BOTH MOVING - Resistance Mode ***");
+        LOG_INFO("*** BOTH MOVING - Resistance Mode ***");
         // Lock setpoint to CURRENT position - motor will fight any movement away from here
         Setpoint = currentPos;
         lastDistanceToRemote = abs(currentPos - remotePos);
@@ -152,7 +194,7 @@ void messageReceived(String &topic, String &payload)
     // Clear resistance mode when it ends
     if (wasBothMoving && !remoteBothMoving)
     {
-      Serial.println("Resistance mode ended");
+      LOG_INFO("Resistance mode ended");
       // Restore normal PID gains (both P and I)
       if (Kp != normalKp || Ki != normalKi)
       {
@@ -171,7 +213,7 @@ void messageReceived(String &topic, String &payload)
       // Remove velocity check - we should always follow when remote is moving
       if (currentState != USER_CONTROL)
       {
-        currentState = REMOTE_SYNC;
+        setState(REMOTE_SYNC, "remote moving");
       }
     }
   }
@@ -182,7 +224,7 @@ void messageReceived(String &topic, String &payload)
     Setpoint = remotePos;
     if (currentState != USER_CONTROL)
     {
-      currentState = REMOTE_SYNC;
+      setState(REMOTE_SYNC, "legacy remote update");
     }
     // Treat any legacy position update as movement
     lastRemoteUMessageTime = millis();
@@ -211,8 +253,7 @@ uint32_t measureTouchCapacitance()
 
     measurement += (micros() - start);
   }
-  Serial.print("Touch Measurement: ");
-  Serial.println(measurement);
+  // Measurement logging removed to avoid serial spam; enable only if needed.
   return measurement;
 }
 
@@ -277,25 +318,16 @@ void setup()
 
   preferences.begin("wifi_config", false);
 
-  String savedMqttServer = preferences.getString("mqtt_server", "");
-  String savedRemoteMqttTopic = preferences.getString("remoteMqttTopic", "VREUNDE/Slidget/test");
+  // MQTT server
+  const char *HARDCODED_MQTT_SERVER = "";
 
-  WiFiManagerParameter custom_mqtt_server("mqtt_server", "MQTT Server", savedMqttServer.c_str(), 40);
-  WiFiManagerParameter custom_remote_mqtt_topic("incoming_mqtt_topic", "Incoming MQTT Topic", savedRemoteMqttTopic.c_str(), 40);
+  // TODO: CHANGE THIS FOR EACH CONTROLLER - Set the remote device's MQTT topic
+  const char *HARDCODED_REMOTE_MQTT_TOPIC = "VREUNDE/Slidget/test";
 
-  addWiFiManagerParameter(custom_mqtt_server);
-  addWiFiManagerParameter(custom_remote_mqtt_topic);
   setupWiFiManager("Slidget");
 
-  String newRemoteMqttTopic = String(custom_remote_mqtt_topic.getValue());
-  if (newRemoteMqttTopic != "" && newRemoteMqttTopic != preferences.getString("remoteMqttTopic"))
-  {
-    Serial.println("New Remote MQTT Topic saved: " + newRemoteMqttTopic);
-    preferences.putString("remoteMqttTopic", newRemoteMqttTopic);
-  }
-
-  setupMqtt(custom_mqtt_server.getValue());
-  subscribeToTopic(custom_remote_mqtt_topic.getValue());
+  setupMqtt(HARDCODED_MQTT_SERVER);
+  subscribeToTopic(HARDCODED_REMOTE_MQTT_TOPIC);
   mqttOnMessage(messageReceived);
 
   myPID.SetMode(AUTOMATIC);
@@ -332,6 +364,13 @@ void updateMotor()
 
 void updateLED()
 {
+  if (standbyMode)
+  {
+    // Magenta for standby mode
+    px.setPixelColor(0, px.Color(255, 0, 255));
+    px.show();
+    return;
+  }
   // Check for resistance mode first (both moving)
   if (remoteBothMoving)
   {
@@ -364,11 +403,44 @@ void loop()
   unsigned long now = millis();
 
   // MQTT connection check (high frequency)
-  if (now - lastMQTTCheck >= MQTT_CHECK_INTERVAL)
+  if (!standbyMode && (now - lastMQTTCheck >= MQTT_CHECK_INTERVAL))
   {
     lastMQTTCheck = now;
     mqttLoop();
     ensureMqttConnected();
+  }
+
+  // Handle button long-press to toggle standby mode
+  {
+    bool pressed = digitalRead(BUTTON_PIN) == LOW; // active low
+    if (pressed && !buttonWasPressed)
+    {
+      buttonPressStart = now;
+      longPressHandled = false;
+    }
+    if (pressed && !longPressHandled && (now - buttonPressStart >= STANDBY_LONG_PRESS_MS))
+    {
+      standbyMode = !standbyMode;
+      setMqttEnabled(!standbyMode);
+      if (standbyMode)
+      {
+        // Quiesce control
+        currentPos = analogRead(POT_PIN);
+        Input = currentPos;
+        Setpoint = currentPos;
+        setState(IDLE, "standby enabled");
+      }
+      else
+      {
+        setState(IDLE, "standby disabled");
+      }
+      longPressHandled = true; // prevent repeat until release
+    }
+    if (!pressed && buttonWasPressed)
+    {
+      longPressHandled = false;
+    }
+    buttonWasPressed = pressed;
   }
 
   // Calculate velocity (every 50ms for smooth calculation)
@@ -400,8 +472,7 @@ void loop()
     static bool lastTouchState = false;
     if (isTouching != lastTouchState)
     {
-      Serial.print("Touch: ");
-      Serial.println(isTouching ? "TOUCHED" : "RELEASED");
+      LOG_INFO(String("Touch: ") + (isTouching ? "TOUCHED" : "RELEASED"));
       lastTouchState = isTouching;
     }
   }
@@ -423,13 +494,13 @@ void loop()
     {
       // Keep slider in IDLE during startup
       Setpoint = currentPos;
-      currentState = IDLE;
+      setState(IDLE, "boot stabilization");
     }
     // During timeout cooldown, prevent re-entry to USER_CONTROL
     else if ((now - lastTimeoutExit) < TIMEOUT_COOLDOWN && isTouching)
     {
       // Ignore touch during cooldown period
-      Serial.println("Cooldown active - ignoring touch");
+      LOG_DEBUG("Cooldown active - ignoring touch");
       isTouching = false;
       touchDebounceCounter = 0;
     }
@@ -437,18 +508,16 @@ void loop()
     else if (isTouching && currentState == IDLE)
     {
       // Touch detected from IDLE state
-      currentState = USER_CONTROL;
+      setState(USER_CONTROL, "touch detected");
       userControlStartTime = now; // Track when we entered USER_CONTROL
-      Serial.println("State: USER_CONTROL (touch detected)");
     }
     else if (isTouching && currentState == REMOTE_SYNC)
     {
       // Touch detected while in REMOTE_SYNC - user is interfering with motor
       // Seize control and lock to current position
       Setpoint = currentPos;
-      currentState = USER_CONTROL;
+      setState(USER_CONTROL, "user interfering with motor");
       userControlStartTime = now; // Track when we entered USER_CONTROL
-      Serial.println("State: USER_CONTROL (user interfering with motor)");
     }
     else if (!isTouching && currentState == USER_CONTROL)
     {
@@ -457,8 +526,7 @@ void loop()
       currentPos = analogRead(POT_PIN);
       Input = currentPos;
       Setpoint = currentPos;
-      currentState = IDLE;
-      Serial.println("State: IDLE (touch released)");
+      setState(IDLE, "touch released");
 
       // If we were in resistance mode, restore PID gains
       if (remoteBothMoving)
@@ -476,15 +544,15 @@ void loop()
       String idleMessage = String(currentPos) + ":I";
       publishToTopic(idleMessage);
       lastPos = currentPos;
-      Serial.println("Sent IDLE notification to remote");
+      LOG_DEBUG("Sent IDLE notification to remote");
     }
     // Stuck detector: Force exit USER_CONTROL if stuck for too long without movement
     else if (currentState == USER_CONTROL && (now - userControlStartTime) > USER_CONTROL_TIMEOUT)
     {
-      Serial.println("WARNING: USER_CONTROL timeout - forcing to IDLE (possible noise)");
+      LOG_WARN("WARNING: USER_CONTROL timeout - forcing to IDLE (possible noise)");
       isTouching = false; // Force reset touch state
       touchDebounceCounter = 0;
-      currentState = IDLE;
+      setState(IDLE, "user_control timeout");
       Setpoint = currentPos;
       lastTimeoutExit = now; // Start cooldown period
 
@@ -506,16 +574,14 @@ void loop()
       // More lenient check - just position error, velocity will naturally be low when stopped
       if (positionError < THRESHOLD)
       {
-        currentState = IDLE;
-        Serial.println("State: IDLE (synced)");
+        setState(IDLE, "synced");
       }
       else
       {
         // In REMOTE_SYNC with no fresh remote movement updates for a while -> revert to IDLE
         if (now - lastRemoteUMessageTime > REMOTE_IDLE_TIMEOUT)
         {
-          currentState = IDLE;
-          Serial.println("State: IDLE (remote inactive timeout)");
+          setState(IDLE, "remote inactive timeout");
         }
       }
     }
@@ -531,7 +597,7 @@ void loop()
   }
 
   // MQTT publish loop
-  if (now - lastMQTTPublish >= MQTT_PUBLISH_INTERVAL)
+  if (!standbyMode && (now - lastMQTTPublish >= MQTT_PUBLISH_INTERVAL))
   {
     lastMQTTPublish = now;
 
@@ -553,17 +619,7 @@ void loop()
         // Reset timeout timer - we're actively in control
         userControlStartTime = now;
 
-        if (positionChanged)
-        {
-          Serial.print("Published (moved): ");
-        }
-        else
-        {
-          Serial.print("Published (holding): ");
-        }
-        Serial.print(message);
-        Serial.print(" | State: ");
-        Serial.println(stateChar);
+        LOG_DEBUG(String(positionChanged ? "Published (moved): " : "Published (holding): ") + message + " | State: " + stateChar);
       }
     }
   }

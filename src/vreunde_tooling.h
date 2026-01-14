@@ -17,4 +17,8 @@ void subscribeToTopic(String topic);
 void publishToTopic(String message);
 void mqttLoop();
 
+// MQTT runtime control (used for standby mode)
+void setMqttEnabled(bool enabled);
+bool getMqttEnabled();
+
 #endif
