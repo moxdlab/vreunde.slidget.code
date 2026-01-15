@@ -16,6 +16,7 @@ enum MovementState
 };
 
 Adafruit_NeoPixel px(LED_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);
+const uint8_t LED_BRIGHTNESS = 32; // Lower global brightness to reduce glare
 
 // Timing variables
 unsigned long lastPIDUpdate = 0;
@@ -298,7 +299,7 @@ void setup()
   Serial.begin(115200);
 
   px.begin();
-  px.setBrightness(100);
+  px.setBrightness(LED_BRIGHTNESS);
   px.show();
   px.setPixelColor(0, px.Color(255, 0, 0));
   px.show();
@@ -368,6 +369,14 @@ void updateLED()
   {
     // Magenta for standby mode
     px.setPixelColor(0, px.Color(255, 0, 255));
+    px.show();
+    return;
+  }
+
+  // Red when WiFi is disconnected
+  if (WiFi.status() != WL_CONNECTED)
+  {
+    px.setPixelColor(0, px.Color(255, 0, 0));
     px.show();
     return;
   }
