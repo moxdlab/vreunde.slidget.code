@@ -18,6 +18,10 @@ enum MovementState
 Adafruit_NeoPixel px(LED_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);
 const uint8_t LED_BRIGHTNESS = 32; // Lower global brightness to reduce glare
 
+// MQTT Configuration
+const char *HARDCODED_MQTT_SERVER = "";
+const char *HARDCODED_REMOTE_MQTT_TOPIC = "VREUNDE/Slidget/test"; // TODO: CHANGE THIS FOR EACH CONTROLLER
+
 // Timing variables
 unsigned long lastPIDUpdate = 0;
 unsigned long lastMQTTPublish = 0;
@@ -318,12 +322,6 @@ void setup()
   Serial.println(">clear");
 
   preferences.begin("wifi_config", false);
-
-  // MQTT server
-  const char *HARDCODED_MQTT_SERVER = "";
-
-  // TODO: CHANGE THIS FOR EACH CONTROLLER - Set the remote device's MQTT topic
-  const char *HARDCODED_REMOTE_MQTT_TOPIC = "VREUNDE/Slidget/test";
 
   setupWiFiManager("Slidget");
 

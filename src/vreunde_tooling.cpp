@@ -39,8 +39,8 @@ void setupWiFiManager(String deviceTypeName)
     WiFi.setAutoReconnect(true);
 
     wifi_manager.setWiFiAutoReconnect(true);
-    wifi_manager.setConnectRetries(10); // More attempts before giving up
-    wifi_manager.setConnectTimeout(20); // Seconds per attempt
+    wifi_manager.setConnectRetries(2); // Quick attempts before opening portal
+    wifi_manager.setConnectTimeout(8); // Seconds per attempt
     wifi_manager.setSaveConfigCallback(saveConfigCallback);
     wifi_manager.setConfigPortalTimeout(180);
 
@@ -99,7 +99,7 @@ void setupWiFiManager(String deviceTypeName)
             Serial.printf("Attempt WiFi: %s\n", ssid.c_str());
             WiFi.begin(ssid.c_str(), pass.length() ? pass.c_str() : nullptr);
             unsigned long start = millis();
-            const unsigned long timeoutMs = 20000;
+            const unsigned long timeoutMs = 8000;
             while (millis() - start < timeoutMs && WiFi.status() != WL_CONNECTED)
             {
                 delay(250);
