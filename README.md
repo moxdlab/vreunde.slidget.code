@@ -1,4 +1,5 @@
 # vreunde.slidget.code
+ESP32 firmware (PlatformIO) for **Slidget**, a pair of MQTT-synchronized motorized sliders developed in the [VREUNDE](https://vreun.de) project (see also [vreunde.slidget.pcb](https://github.com/moxdlab/vreunde.slidget.pcb) and [vreunde.slidget.case](https://github.com/moxdlab/vreunde.slidget.case)).
 
 ## License
 
